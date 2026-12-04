@@ -1,6 +1,6 @@
 # image-studio
 
-A local MCP server that gives Claude desktop image generation and editing through Replicate, with a choice of models. It handles one-off images (a diagram, a mood board) and full projects (a calendar, a product shoot) with recurring subjects, briefs, review and guards.
+A local MCP server that gives Claude desktop image generation and editing through Replicate, with a choice of models. It handles one-off images (a diagram, a mood board) and full projects (a social media campaign, a product shoot) with recurring subjects, briefs, review and guards.
 
 ## What you need
 
