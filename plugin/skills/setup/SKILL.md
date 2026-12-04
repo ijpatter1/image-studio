@@ -5,7 +5,7 @@ description: Get someone started with image-studio, the Claude desktop extension
 
 # Getting started with image-studio
 
-The person may not be technical. Use plain words, one step at a time, and wait for them to finish a step before giving the next. Never ask them to open Terminal or edit Claude's config files. The only file they may ever paste into is a project's `project.toml`, and only if their project needs it (step 4).
+The person may not be technical. Use plain words, one step at a time, and wait for them to finish a step before giving the next. When a screen doesn't match these steps (a website or Claude desktop changed), ask them to describe what they see, and go from that. Don't guess at buttons or icons. Never ask them to open Terminal or edit Claude's config files. The only file they may ever paste into is a project's `project.toml`, and only if their project needs it (step 4).
 
 Tools need file paths, which most people don't know how to find. To get them: in Finder, select the files (or the one file), hold the Option key, right-click, choose "Copy ... as Pathname", and paste into the chat. That gives one full path per line.
 
@@ -18,9 +18,9 @@ If not, walk them through installing it. It needs a Mac with the Claude desktop 
 1. Download it: https://github.com/ijpatter1/image-studio/releases/latest/download/image-studio.mcpb
 2. Double-click the downloaded file. Claude desktop shows an install screen.
 3. On that screen they can leave the Replicate token empty for now; step 2 below sorts it out. Keep or change the image folder, and keep the daily spending limit (25 US dollars) unless they want a lower one. Then Install.
-4. Check that image-studio is turned on under Settings, then Plugins, and start a new chat. The tools appear in new chats.
+4. A new extension starts switched off. In Claude desktop, open Settings, then Plugins, search for image-studio, and switch it on. Then start a new chat. The tools appear in new chats.
 
-If it was installed but the tools are missing: open Settings, then Plugins, check that image-studio is turned on, and start a new chat.
+If it was installed but the tools are missing: open Settings, then Plugins, search for image-studio, and switch it on if it's off, and start a new chat.
 
 ## 2. Connect Replicate
 
@@ -32,14 +32,14 @@ If it says there's no token, they need a Replicate account and its token. Ask fi
 
 1. Replicate signs people in with GitHub, so they need a GitHub account first. They can create one at github.com, and GitHub lets them sign up with their Google account. GitHub may email a code to confirm the address.
 2. Sign in at replicate.com with GitHub. GitHub shows a screen asking to authorize Replicate; they accept it. That creates the Replicate account.
-3. Open replicate.com/account/api-tokens. A new account already has a token there, starting with `r8_`; copy it. There's no need to create another.
-4. In Claude desktop: Settings, then Plugins, then image-studio. Paste the token into the Replicate token field and save.
-5. Call `studio_info` again in this chat. If it now says ok, carry on here. If it still says no token, ask them to start a new chat and type "continue setting up image-studio" (or pick Set up image-studio from the + menu), then check again there and carry on from "Their models" below. If it still says no token in the new chat, quit Claude desktop completely (Claude menu, then Quit), reopen it, and check again.
+3. Open replicate.com/account/api-tokens. A new account already has a token there, but it's masked (`r8_` followed by stars) and can't be copied. Click Roll next to it: Replicate replaces it with a new token and shows it in full, once. Copy it straight away. Nothing uses the old token yet, so rolling it loses nothing.
+4. In Claude desktop: open Settings, then Plugins, search for image-studio, and click its Settings. Paste the token into the Replicate token field and save.
+5. Call `studio_info` again in this chat. The saved token normally takes effect at once, so it should say ok; carry on here. If it still says no token, ask them to start a new chat and type "continue setting up image-studio" (or pick Set up image-studio from the + menu), then check again there and carry on from "Their models" below. If it still says no token in the new chat, quit Claude desktop completely (Claude menu, then Quit), reopen it, and check again.
 
 No card is needed to start: some models are free to try on a new account. Other models, such as GPT Image 2.5 Sunburst, need billing set up at replicate.com/account/billing first.
 
 Other answers from `studio_info`:
-- Token rejected: paste it again in the same place (step 4), then a new chat.
+- Token rejected: roll it again on Replicate and paste the new one in the same place (step 4).
 - Can't reach Replicate: check the Mac is online, then try again.
 
 ### Their models
