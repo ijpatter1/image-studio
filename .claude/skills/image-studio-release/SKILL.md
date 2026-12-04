@@ -5,7 +5,7 @@ description: Maintainer routine for image-studio. Use when updating dependencies
 
 # Updating and releasing image-studio
 
-For the maintainer working in this repo. Users get updates two ways: the extension (`.mcpb`) from GitHub releases, which they install by hand, and the plugin skills, which they get from the marketplace in this repo. A server or `models.toml` fix reaches users only through a release. A skill fix needs a push to `main` with a higher `version` in `plugin/.claude-plugin/plugin.json`; the plugin's version moves on its own and doesn't have to match the server's. Until it's confirmed that Claude picks up a skill change without a version bump, always bump it.
+For the maintainer working in this repo. Users install one thing: the extension (`.mcpb`) from GitHub releases. It carries the server and its guides (`studio/guides/`, served by the `guide` tool, the + menu prompts and the server instructions), so every change, guidance included, reaches extension users only through a release. The plugin in `plugin/` is optional, for Cowork and Claude Code; its skills are copies of the guides. A guide change reaches plugin users with a push to `main` and a higher `version` in `plugin/.claude-plugin/plugin.json`, which moves on its own.
 
 Work in this order and stop at the first step that fails. Report what you found at each step before changing anything that bills money.
 
@@ -36,11 +36,14 @@ Then run `uv run python -m studio.server --check`. It needs the token in `.env` 
 ## 4. Version and build
 
 - Choose the version. Patch for model entry fixes and dependency bumps. Minor for new tools, new models or changed behaviour.
+- Guidance lives in `studio/guides/` and nowhere else. After editing a guide, run `python3 scripts/sync_guides.py` so the plugin's skills match; the build refuses if they don't.
 - Set it in `pyproject.toml` and `manifest.json`, then run `uv lock` so the lock file records the new version. If any skill changed, bump `plugin/.claude-plugin/plugin.json` too.
-- `./scripts/build_extension.sh`. It checks the two versions agree and `uv.lock` is current, validates the manifest, packs `dist/image-studio-<version>.mcpb`, and checks the bundle has no `.env`, token or local-only folders.
+- `./scripts/build_extension.sh`. It checks the two versions agree, `uv.lock` is current and the plugin's skills match the guides, validates the manifest, packs `dist/image-studio-<version>.mcpb` plus the fixed-name copy `dist/image-studio.mcpb`, and checks the bundle has the guides and no `.env`, token or local-only folders.
 - Install test, the one step only the maintainer can do. Wait for it.
   - First turn off any from-source image-studio entry in Claude desktop's config, so two servers don't run the same tools and share `~/.image-studio`.
-  - Install the `.mcpb` (double-click it), start a new chat, and run the plugin's check skill. `studio_info` should show the new version, a working token with `token_from: extension settings`, and a `library` path inside the chosen image folder. `list_models(check=true)` should show every entry ok.
+  - Install `dist/image-studio.mcpb` (double-click it) with the token left empty. In a new chat, `studio_info` should say no token set (not "rejected"), which confirms how Claude desktop passes an empty optional setting.
+  - Say "set up image-studio" and follow the setup guide to the end: paste the token under Settings, then Plugins, then image-studio, and check that `studio_info` then shows ok with `token_from: extension settings` and a `library` path inside the chosen image folder. Note whether the token was picked up in the same chat or needed a new one, and keep the setup guide's step 5 true to what happened.
+  - Pick Check image-studio from the + menu: `list_models(check=true)` should show every entry ok.
   - For a release that changes packaging, `manifest.json` or dependencies, repeat the install on a macOS user account with no uv, Python or Homebrew. The first launch downloads Python and the dependencies, so note whether Claude desktop waits long enough or times out.
 
 ## 5. Publish
@@ -48,7 +51,8 @@ Then run `uv run python -m studio.server --check`. It needs the token in `.env` 
 - Get an independent review of the full diff since the last release tag, from a subagent that hasn't seen this work. Give it the diff and this skill, and ask for anything that would break users or leak a secret.
 - `uv run python scripts/check_replicate.py --record` to make today's versions the new baseline. It refuses if any model failed the check. Then commit everything, including `replicate-versions.json` and `uv.lock`.
 - Tag `v<version>` and push the commit and the tag.
-- `gh release create v<version> dist/image-studio-<version>.mcpb --title "image-studio <version>" --notes-file <notes>`. Write the notes for users, not developers: which models were fixed or added, and what changed for them. The check skill reads these notes and shows them to users.
+- `gh release create v<version> dist/image-studio.mcpb --title "image-studio <version>" --notes-file <notes>`. Upload it under exactly that name: the README, the setup guide and the check guide all link to `.../releases/latest/download/image-studio.mcpb`, which GitHub points at the newest release's file of that name. Write the notes for users, not developers: which models were fixed or added, and what changed for them. The check guide reads these notes and shows them to users.
+- After the release, open https://github.com/ijpatter1/image-studio/releases/latest/download/image-studio.mcpb in a logged-out browser and check it downloads.
 
 ## Rules
 

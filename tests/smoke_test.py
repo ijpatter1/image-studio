@@ -339,6 +339,16 @@ async def main():
                "compare_images", "list_models", "create_project", "create_subject", "set_subject_info",
                "import_images"} <= set(tools), f"tools: {len(tools)}")
 
+        g = await s.call_tool("guide", {"name": "setup"})
+        gtext = g.content[0].text
+        check(not g.isError and "Connect Replicate" in gtext and "releases/latest/download/image-studio.mcpb" in gtext,
+              "guide('setup') returns the setup guide")
+        check((await s.call_tool("guide", {"name": "bogus"})).isError, "an unknown guide is refused")
+        prompts_list = sorted(p.name for p in (await s.list_prompts()).prompts)
+        check(prompts_list == ["check", "setup", "workflows"], f"the three guides are prompts ({prompts_list})")
+        pr = await s.get_prompt("check")
+        check("Checking image-studio" in pr.messages[0].content.text, "a prompt carries its guide")
+
         info = text(await s.call_tool("studio_info", {}))
         import tomllib
         want = tomllib.loads((CODE / "pyproject.toml").read_text())["project"]["version"]

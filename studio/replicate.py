@@ -27,7 +27,9 @@ class Permanent(RuntimeError):
 
 def headers() -> dict:
     if not TOKEN:
-        raise RuntimeError("No Replicate token. Add it in Claude desktop under Settings, then Plugins, then image-studio."
+        raise RuntimeError("No Replicate token. If the person has no Replicate account yet, read guide('setup'), which "
+                           "walks them through it; the token goes in Claude desktop under Settings, then Plugins, "
+                           "then image-studio."
                            if FROM_EXTENSION else "REPLICATE_API_TOKEN is not set. Run ./setup.sh in the image-studio folder.")
     return {"Authorization": f"Bearer {TOKEN}"}
 

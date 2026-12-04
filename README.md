@@ -2,16 +2,27 @@
 
 A local MCP server that gives Claude desktop image generation and editing through Replicate, with a choice of models. It handles one-off images (a diagram, a mood board) and full projects (a social media campaign, a product shoot) with recurring subjects, briefs, review and guards.
 
-## Install
+## Get started
 
-You need a Mac with the Claude desktop app and a Replicate account (Replicate signs you in with GitHub). A new account already has an API token at replicate.com/account/api-tokens. Models marked `free_trial` (FLUX.1 dev, FLUX1.1 Pro, FLUX.1 Kontext Pro, Ideogram 3.0 Turbo and the Topaz upscaler) run a limited number of times without billing; every other model needs billing set up, and each image is billed to your account. Replicate's API reports no balance or prices, so image-studio's spend figures are estimates from published prices. The guards below cap spending per call and per day.
+You need a Mac with the Claude desktop app.
 
-1. Download the newest `image-studio-<version>.mcpb` from [Releases](https://github.com/ijpatter1/image-studio/releases/latest).
-2. Double-click it. Claude desktop opens an install screen: paste your Replicate token, choose the image folder and a daily spending limit, and install.
-3. Add the skills: in Claude desktop, go to Settings, then Plugins, add a marketplace, and enter `ijpatter1/image-studio`. Then install the image-studio plugin from it. New versions of its skills arrive from this repo.
-4. Start a new chat and say "set up image-studio". The setup skill checks your token and sets up a project for what you are making.
+1. [Download image-studio](https://github.com/ijpatter1/image-studio/releases/latest/download/image-studio.mcpb).
+2. Double-click the file, then Install. You can leave the Replicate token empty.
+3. Start a new chat in Claude and say "set up image-studio".
 
-The extension has only been used on macOS. To update, run the check skill ("check image-studio"): it says whether a newer release exists and what changed.
+Claude takes it from there: creating a free Replicate account if you don't have one, where to paste its token, and your first image. Some models are free to try on a new Replicate account. Every other model needs billing set up on Replicate, and each image is billed to your account.
+
+To update, ask Claude to "check image-studio". It says whether a newer version exists and what changed.
+
+### What's inside
+
+The extension carries its own guides, so there's nothing else to install. Claude reads them with the `guide` tool, and you can open them yourself from the + menu in a chat: Set up image-studio, Check image-studio, and Work through a round.
+
+Models marked `free_trial` (FLUX.1 dev, FLUX1.1 Pro, FLUX.1 Kontext Pro, Ideogram 3.0 Turbo and the Topaz upscaler) run a limited number of times on a new account without billing. Replicate's API reports no balance or prices, so image-studio's spend figures are estimates from published prices. The guards below cap spending per call and per day. The extension has only been used on macOS.
+
+### Skills for Cowork and Claude Code
+
+The same guides are available as skills in the plugin in `plugin/`, for Cowork and Claude Code. In Claude desktop, go to Settings, then Plugins, add the marketplace `ijpatter1/image-studio`, and install the image-studio plugin. Chat doesn't need it.
 
 ### From source
 
@@ -57,7 +68,7 @@ Role folders: `bases` (photos whose subject and pose are kept), `props`, `backgr
 
 ## Tools
 
-Setup and status: `studio_info` (version, whether the Replicate token works, where files go, today's spend; free).
+Setup and status: `studio_info` (version, whether the Replicate token works, where files go, today's spend, the free models; free), `guide` (the setup, check and workflows guides).
 Generation: `generate` (no inputs needed for one-offs), `edit` (a generated image, a reference or any photo; keeps the source's aspect and resolution unless told otherwise), `check_job` (with no id it also lists predictions on Replicate that match a create request whose answer was lost), `collect_prediction` (attaches such a prediction to its job and saves it).
 Outputs: `list_outputs`, `view_image`, `inspect_image` (100% crops), `compare_images` (measured change between two images), `select_output` (concept or final; picking an image a reviewer rejected is recorded as an overrule), `add_output` (brings in an image made elsewhere, such as a hand clean-up, a retouch or art drawn in code, with a note of how it was made and a link to the output it came from, so it can be reviewed and picked like a generated one).
 Pixel art: `pixelate` snaps an image to an exact grid (`48x48`) and a fixed palette (hex colours, or the colours of one or more references: all of a pixel-art image's colours, or a set number of distinct colours from a painting, small accents kept). Methods: `average`, `majority` (keeps one-block outlines and flat colours when the source has many more blocks than the grid) and `centre`. It clears the background around the subject, keeps `padding` cells free, can drop lone cells and add an outline, takes a fixed `scale` so a set of sprites keeps its relative sizes (it reports the scale it used), and can save an enlarged copy flattened onto a colour (an app icon at 1024). Local, free and deterministic; the result is an output (kind `pix`) next to its source. Image models only imitate pixel art, so the route is: generate large on a plain background, approve, snap, clean up, and bring the clean-up back with `add_output`.
@@ -151,11 +162,11 @@ uv run --group qa python tests/units_test.py   # input images, SVG and pixel art
 
 All three cost nothing. Run them one at a time (the first two share a port).
 
-## Skills
+## Guides
 
-The plugin in `plugin/` has three skills:
+The guides live in `studio/guides/`, ship inside the extension, and are copied into the plugin's skills by `scripts/sync_guides.py`:
 
-- `setup`: installs and connects image-studio, then sets up a project for what you are making.
+- `setup`: installs and connects image-studio, including creating the accounts, then sets up a project for what you are making.
 - `workflows`: the order of work in a round, from generation to the person's picks, crops, upscales and finals.
 - `check`: checks the token and every model, and whether a newer release exists.
 
