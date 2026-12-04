@@ -18,8 +18,8 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
 from . import jobs, library, models, projects, prompts, review, store
-from .config import (API, DAILY_MAX_COST, DAILY_MAX_IMAGES, DEFAULT_MODEL, DEFAULT_UPSCALER, DEFAULT_WAIT,
-                     LIBRARY_DIR, OUTPUT_DIR, STATE_DIR, UNPRICED_CONFIRM_ABOVE, user_path)
+from .config import (API, CODE_ROOT, DAILY_MAX_COST, DAILY_MAX_IMAGES, DEFAULT_MODEL, DEFAULT_UPSCALER, DEFAULT_WAIT,
+                     LIBRARY_DIR, OUTPUT_DIR, STATE_DIR, TOKEN, TOKEN_SOURCE, UNPRICED_CONFIRM_ABOVE, user_path)
 from . import images
 from .images import contact_sheet, crop, difference, image_size, preview
 from .replicate import headers
@@ -1504,6 +1504,39 @@ async def list_models(check: Annotated[bool, Field(description="Check every size
     if check:
         return _text(await _check_models())
     return _text([m.summary() for m in models.load_models().values()])
+
+
+def version() -> str:
+    """image-studio's version, from pyproject.toml (the single source; the extension manifest must match it)."""
+    import tomllib
+    try:
+        return tomllib.loads((CODE_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    except Exception:
+        return "unknown"
+
+
+@mcp.tool()
+async def studio_info() -> str:
+    """image-studio's version, whether the Replicate token works (and the account it belongs to), and where
+    one-off images, the shared library and image-studio's own state are kept. Free: it bills nothing."""
+    info = {"version": version(), "one_offs": f"{OUTPUT_DIR}/<date>/", "library": str(LIBRARY_DIR),
+            "state": str(STATE_DIR), "daily_limits": {"images": DAILY_MAX_IMAGES, "cost_usd": DAILY_MAX_COST},
+            "spend_today": store.spend_today(), "token_from": TOKEN_SOURCE if TOKEN else None}
+    if not TOKEN:
+        info["replicate"] = "no token set: add it in Claude desktop under Settings > Extensions > image-studio"
+        return _text(info)
+    try:
+        async with httpx.AsyncClient(timeout=20) as c:
+            r = await c.get(f"{API}/account", headers=headers())
+        if r.status_code == 401:
+            info["replicate"] = "Replicate rejected the token (401): replace it in the extension's settings"
+        elif r.status_code >= 400:
+            info["replicate"] = f"Replicate answered with an error ({r.status_code}): {r.text[:200]}"
+        else:
+            info["replicate"] = f"ok, account {r.json().get('username')}"
+    except httpx.HTTPError as e:
+        info["replicate"] = f"could not reach Replicate ({type(e).__name__}): check the Mac is online"
+    return _text(info)
 
 
 @mcp.tool()

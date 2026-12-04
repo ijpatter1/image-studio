@@ -647,10 +647,14 @@ check(r.id == "_dsc2669" and r.path.name == "_DSC2669.jpg", "a camera file such 
 
 # ---------------------------------------------------------------- upscalers
 ups = {k: m for k, m in models.load_models().items() if m.is_upscaler}
-check({"topaz", "google-upscaler", "bria", "recraft-crisp", "clarity-pro"} <= set(ups),
+check({"topaz", "bria", "recraft-crisp", "clarity-pro"} <= set(ups),
       f"upscaler entries load as kind upscale ({', '.join(ups)})")
 check(all(m.behaviour in ("faithful", "generative") for m in ups.values()), "every upscaler says faithful or generative")
-tz, gu, cl, rc = ups["topaz"], ups["google-upscaler"], ups["clarity-pro"], ups["recraft-crisp"]
+tz, cl, rc = ups["topaz"], ups["clarity-pro"], ups["recraft-crisp"]
+# a stand-in with a 17 MP output limit and no published price (the retired google/upscaler entry had these)
+gu = models.Model(key="limited", slug="test/limited-upscaler", kind="upscale", behaviour="faithful",
+                  images_field="image", images_kind="single", images_max=1, scale_field="upscale_factor",
+                  scale_map={"2": "x2", "4": "x4"}, max_output_mp=17)
 check(raises(lambda: models.build_inputs(tz, "x", 1, "1:1", "1k", None, 1, None, None), "upscaler"),
       "generate and edit refuse an upscaler")
 f, v, n = models.pick_scale(tz, 2475 / 2048, 2048, 2048)
@@ -658,9 +662,9 @@ check(f == 2 and v == "2x" and n, f"2048 to 2475 picks topaz 2x and says it resa
 f, v, _ = models.pick_scale(tz, 2475 / 1024, 1024, 1024)
 check(f == 4 and v == "4x", "1024 to 2475 needs more than 2x, so 4x")
 check(raises(lambda: models.pick_scale(gu, 2.5, 2048, 2048), "17 MP"),
-      "an output limit is respected: google cannot go past 17 MP")
+      "an output limit is respected: a 17 MP upscaler cannot go past it")
 f, v, _ = models.pick_scale(gu, 1.2, 2048, 2048)
-check(f == 2 and v == "x2", "google's 2x still fits 17 MP at 2048 px")
+check(f == 2 and v == "x2", "its 2x still fits 17 MP at 2048 px")
 f, v, n = models.pick_scale(rc, 1.2, 2048, 2048)
 check(f is None and v is None and n, "a model with no factor field chooses its own")
 run, _ = models.upscale_input(tz, "2x", None, None, None)

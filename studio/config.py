@@ -30,7 +30,10 @@ def _read_dotenv(path: Path) -> dict:
     return values
 
 
-DOTENV = {} if os.environ.get("IMAGE_STUDIO_IGNORE_DOTENV") else {
+# The Claude desktop extension passes its settings as environment variables and sets IMAGE_STUDIO_EXTENSION=1.
+# Then .env files are ignored, so a token left in an old .env cannot override the one in the extension's settings.
+FROM_EXTENSION = os.environ.get("IMAGE_STUDIO_EXTENSION") == "1"
+DOTENV = {} if (os.environ.get("IMAGE_STUDIO_IGNORE_DOTENV") or FROM_EXTENSION) else {
     **_read_dotenv(STATE_DIR / ".env"), **_read_dotenv(CODE_ROOT / ".env")}
 
 try:
@@ -48,6 +51,8 @@ def path_setting(key: str, default: str) -> Path:
 
 
 TOKEN = setting("REPLICATE_API_TOKEN")
+TOKEN_SOURCE = ("extension settings" if FROM_EXTENSION else ".env file" if DOTENV.get("REPLICATE_API_TOKEN")
+                else "environment" if os.environ.get("REPLICATE_API_TOKEN") else "config.toml")
 # Provider keys a model may take directly ("bring your own key"); only ever read from .env files.
 BYOK = {k: v for k, v in DOTENV.items() if k.endswith("_API_KEY") and v}
 API = setting("REPLICATE_API_BASE", "https://api.replicate.com/v1")

@@ -339,6 +339,12 @@ async def main():
                "compare_images", "list_models", "create_project", "create_subject", "set_subject_info",
                "import_images"} <= set(tools), f"tools: {len(tools)}")
 
+        info = text(await s.call_tool("studio_info", {}))
+        import tomllib
+        want = tomllib.loads((CODE / "pyproject.toml").read_text())["project"]["version"]
+        check(info["version"] == want and info["replicate"].startswith("ok"),
+              f"studio_info reports the version and a working token ({info['version']}, {info['replicate'][:80]})")
+
         res = text(await s.call_tool("list_models", {"check": True}))
         status = {m["model"]: m.get("check", "") for m in res}
         check(status["sunburst"] == "ok" and status["nano-banana-2.1"] == "ok" and status["krea-3"] == "ok",

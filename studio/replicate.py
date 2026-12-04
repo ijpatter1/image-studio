@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 import httpx
 
 from . import store
-from .config import API, CREATE_TIMEOUT, REPLICATE_HOSTS, RETRY_BASE, TOKEN
+from .config import API, CREATE_TIMEOUT, REPLICATE_HOSTS, RETRY_BASE, TOKEN, FROM_EXTENSION
 from .images import prepare_input
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
@@ -27,7 +27,8 @@ class Permanent(RuntimeError):
 
 def headers() -> dict:
     if not TOKEN:
-        raise RuntimeError("REPLICATE_API_TOKEN is not set. Run ./setup.sh in the image-studio folder.")
+        raise RuntimeError("No Replicate token. Add it in Claude desktop under Settings, then Extensions, then image-studio."
+                           if FROM_EXTENSION else "REPLICATE_API_TOKEN is not set. Run ./setup.sh in the image-studio folder.")
     return {"Authorization": f"Bearer {TOKEN}"}
 
 

@@ -2,13 +2,20 @@
 
 A local MCP server that gives Claude desktop image generation and editing through Replicate, with a choice of models. It handles one-off images (a diagram, a mood board) and full projects (a social media campaign, a product shoot) with recurring subjects, briefs, review and guards.
 
-## What you need
+## Install
 
-- macOS with the Claude desktop app. image-studio runs as a local MCP server that Claude desktop starts. It has only been used on macOS; other systems are untested.
-- A Replicate account and API token. Every image is a paid Replicate prediction, billed to your account. The guards below cap spending per call and per day, but check the defaults before a big run.
-- uv (https://docs.astral.sh/uv/). `setup.sh` offers to install it if it is missing, and uv installs Python 3.11 or later.
+You need a Mac with the Claude desktop app, and a Replicate account with billing set up and an API token (replicate.com/account/api-tokens). Every image is a paid Replicate prediction, billed to your account. The guards below cap spending per call and per day.
 
-## Setup
+1. Download the newest `image-studio-<version>.mcpb` from [Releases](https://github.com/ijpatter1/image-studio/releases/latest).
+2. Double-click it. Claude desktop opens an install screen: paste your Replicate token, choose the image folder and a daily spending limit, and install.
+3. Add the skills: in Claude, go to Customize, then Plugins, then Add, then Add marketplace, and enter `ijpatter1/image-studio`. Add the image-studio plugin. New versions of its skills arrive from this repo.
+4. Start a new chat and say "set up image-studio". The setup skill checks your token and sets up a project for what you are making.
+
+The extension has only been used on macOS. To update, run the check skill ("check image-studio"): it says whether a newer release exists and what changed.
+
+### From source
+
+For development, or to run from a clone instead of the extension:
 
 ```bash
 git clone https://github.com/ijpatter1/image-studio.git
@@ -16,7 +23,7 @@ cd image-studio
 ./setup.sh
 ```
 
-It installs dependencies with uv, stores your Replicate token in `.env`, checks every model entry against Replicate's live schemas, and prints the block for Claude desktop's config (Claude menu > Settings > Developer > Edit Config). Restart Claude desktop afterwards. `./setup.sh --new-token` replaces the token.
+`setup.sh` installs dependencies with uv (and offers to install uv), stores your Replicate token in `.env`, checks every model entry against Replicate's live schemas, and prints the block for Claude desktop's config (Claude menu > Settings > Developer > Edit Config). Restart Claude desktop afterwards. `./setup.sh --new-token` replaces the token.
 
 ## Where things live
 
@@ -50,6 +57,7 @@ Role folders: `bases` (photos whose subject and pose are kept), `props`, `backgr
 
 ## Tools
 
+Setup and status: `studio_info` (version, whether the Replicate token works, where files go, today's spend; free).
 Generation: `generate` (no inputs needed for one-offs), `edit` (a generated image, a reference or any photo; keeps the source's aspect and resolution unless told otherwise), `check_job` (with no id it also lists predictions on Replicate that match a create request whose answer was lost), `collect_prediction` (attaches such a prediction to its job and saves it).
 Outputs: `list_outputs`, `view_image`, `inspect_image` (100% crops), `compare_images` (measured change between two images), `select_output` (concept or final; picking an image a reviewer rejected is recorded as an overrule), `add_output` (brings in an image made elsewhere, such as a hand clean-up, a retouch or art drawn in code, with a note of how it was made and a link to the output it came from, so it can be reviewed and picked like a generated one).
 Pixel art: `pixelate` snaps an image to an exact grid (`48x48`) and a fixed palette (hex colours, or the colours of one or more references: all of a pixel-art image's colours, or a set number of distinct colours from a painting, small accents kept). Methods: `average`, `majority` (keeps one-block outlines and flat colours when the source has many more blocks than the grid) and `centre`. It clears the background around the subject, keeps `padding` cells free, can drop lone cells and add an outline, takes a fixed `scale` so a set of sprites keeps its relative sizes (it reports the scale it used), and can save an enlarged copy flattened onto a colour (an app icon at 1024). Local, free and deterministic; the result is an output (kind `pix`) next to its source. Image models only imitate pixel art, so the route is: generate large on a plain background, approve, snap, clean up, and bring the clean-up back with `add_output`.
@@ -61,10 +69,10 @@ Setup: `list_models` (`check=true` probes every size, resolution and quality of 
 
 1. Setup: create the subject from current photos and write its identity description; check each reference note against its photo (`set_ref_info(notes_verified=...)`).
 2. Ideation: themes and props per slot, in the project's brief files.
-3. Concepts: `generate` with subject photos and prop references at low quality, several candidates. Review them with a subagent; approve one per slot with `select_output(stage="concept")`.
+3. Concepts: `generate` with subject photos and prop references at low quality, several candidates. Check them at 100% and have the person pick on a `review_page`; approve one per slot with `select_output(stage="concept")`.
 4. Shoot spec sheet (in `specs/`): from each approved concept, write the pose, camera height and angle, lens, light direction, placeholder props matched to the real prop's footprint, and framing (including bleed).
 5. Shoot and raw development: develop camera raw files (NEF and others) in Lightroom, Camera Raw or the camera maker's software: white balance, exposure, lens corrections. Export 8-bit JPEG (quality 90+) or 8-bit TIFF, long edge 3000 px or more, any of sRGB, Adobe RGB or Display P3. Keep the raws as masters outside the project. Import the exports with `import_images` into the base or subject folders.
-6. Finals: `generate` with the pose photo as `base` (with `placeholders=true` if it has stand-in props), the approved concept as `layout`, props and subject photos, at the project's final resolution. Review with a subagent; mark the pick with `select_output(stage="final")`.
+6. Finals: `generate` with the pose photo as `base` (with `placeholders=true` if it has stand-in props), the approved concept as `layout`, props and subject photos, at the project's final resolution. Check at 100% and have the person pick on a `review_page`; mark the pick with `select_output(stage="final")`.
 7. Corrections: `edit` within the project's edit-depth limit; check the change with `compare_images`; finish anything else in an image editor.
 8. Print size: `upscale` each picked final once, as the last step (see Upscaling). Its print copy is the file to retouch and place.
 9. Post-production: generated outputs are sRGB PNGs with no embedded profile (they carry C2PA Content Credentials that say they are AI-generated), so assign sRGB when opening them; print copies from `upscale` have the sRGB profile embedded. Retouch, then soft-proof against the printer's profile.
@@ -123,7 +131,7 @@ What it does:
 - Upscaled masters and print copies carry no C2PA Content Credentials of their own (the upscaler or the resample makes a new file). Their PNG Description says they are AI-generated and names the output they came from; the original output keeps its credentials.
 - `model="local"` resamples here instead: free and immediate, but it adds no detail; fine up to about 1.5x.
 
-Upscalers are entries in models.toml with `kind = "upscale"`, so `list_models(check=true)` checks them like the image models. Each says whether it is `faithful` (sharpens what is there: topaz, google-upscaler, bria, recraft-crisp) or `generative` (repaints detail: clarity-pro). For a recurring subject, use a faithful one; a generative upscale is one more generation. Upscalers whose price Replicate does not publish need `confirm=true` above 40 MP.
+Upscalers are entries in models.toml with `kind = "upscale"`, so `list_models(check=true)` checks them like the image models. Each says whether it is `faithful` (sharpens what is there: topaz, bria, recraft-crisp) or `generative` (repaints detail: clarity-pro). For a recurring subject, use a faithful one; a generative upscale is one more generation. Upscalers whose price Replicate does not publish need `confirm=true` above 40 MP.
 
 ## Guards (per project, in project.toml)
 
@@ -143,14 +151,21 @@ uv run --group qa python tests/units_test.py   # input images, SVG and pixel art
 
 All three cost nothing. Run them one at a time (the first two share a port).
 
-## More documentation
+## Skills
 
-- `docs/skill-image-studio.md`: a draft skill that tells Claude the order of work in a round.
-- `docs/resilience-checklist.md`: checks to run by hand at the Mac (Wi-Fi off, quitting the app, closing the lid mid-job).
+The plugin in `plugin/` has three skills:
+
+- `setup`: installs and connects image-studio, then sets up a project for what you are making.
+- `workflows`: the order of work in a round, from generation to the person's picks, crops, upscales and finals.
+- `check`: checks the token and every model, and whether a newer release exists.
+
+## Maintaining
+
+`.claude/skills/image-studio-release/SKILL.md` is the maintainer routine for Claude Code: check Replicate for changed or new models (`scripts/check_replicate.py`, which bills nothing), upgrade dependencies, build the extension (`scripts/build_extension.sh`) and publish a release. `docs/resilience-checklist.md` has checks to run by hand at the Mac (Wi-Fi off, quitting the app, closing the lid mid-job).
 
 ## Status
 
-image-studio was built for one person's projects: a printed calendar, game art and one-off images. It works and has tests, but expect rough edges, and expect model entries in `models.toml` to go stale as Replicate's models change. `./setup.sh` and `list_models(check=true)` check every entry against Replicate's live schemas, so a broken entry shows up before anything is billed.
+image-studio was built for one person's projects: a printed calendar, game art and one-off images. It works and has tests, but expect rough edges, and expect model entries in `models.toml` to go stale as Replicate's models change. `list_models(check=true)` checks every entry against Replicate's live schemas, so a broken entry shows up before anything is billed, and the check skill tells you when a release fixes it.
 
 ## Licence
 

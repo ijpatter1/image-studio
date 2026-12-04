@@ -1,0 +1,15 @@
+{
+  "name": "ijpatter1",
+  "description": "Plugins by Ian Patterson",
+  "owner": {
+    "name": "Ian Patterson",
+    "url": "https://github.com/ijpatter1"
+  },
+  "plugins": [
+    {
+      "name": "image-studio",
+      "source": "./plugin",
+      "description": "Skills for image-studio: get set up for your project, run rounds of image work, and check that your install and models are current."
+    }
+  ]
+}

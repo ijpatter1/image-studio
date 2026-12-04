@@ -1,6 +1,6 @@
 ---
-name: image-studio-workflows
-description: How to run image work with the image-studio tools: setting up a project, a round of generation with independent review and the person's picks, pixel-art assets, and bringing outside work back in.
+name: workflows
+description: "Use when doing image work with the image-studio tools: setting up a project, running a round that ends with the person's picks, cropping and upscaling finals, pixel-art assets, or bringing outside work back in."
 ---
 
 # Working with image-studio
@@ -9,16 +9,17 @@ image-studio's tools generate and edit images through Replicate, keep a record o
 
 ## Before anything: what the person will look at
 
-Every round ends with the person choosing. Plan for that from the start:
+Every round ends with the person choosing. The person judges the images; do not hand them to review subagents by default.
 
-- After each round in a project, hand the new output ids to a fresh subagent that has not seen the conversation and tell it to call `review_packet` with them (blind when comparing models). Skip this only if the person said to. Images from slots with different briefs or rubrics (slot groups) go in separate packets. The reviewer records who it is plainly, e.g. "independent subagent, fresh context".
+- After each round, check every new image yourself at 100% with `inspect_image` (the face, the edges, whatever the request changed) and say plainly what you see, good and bad.
 - Then make the person's page with `review_page`. It writes a small `index.html` and the images beside it; read the page, then publish it as an Artifact with `file_path` set to the page, `files` set to the image map the tool returned, and capabilities `{"db": {}, "user": {}}`. If the chat runs away from the computer that holds the files, copy the page and images across first. Tell the person in one line what is on it. Their answers arrive in the artifact's `decisions` collection; read them, apply picks with `select_output`, and act on notes. Answers given in chat use the cell codes the tool returned.
+- An independent review (a fresh subagent calling `review_packet`, then `record_review`) is optional: run one only when the person asks for it, or when the project sets `independent_review = true` in project.toml. Images from slots with different briefs or rubrics (slot groups) then go in separate packets, and the reviewer records who it is plainly, e.g. "independent subagent, fresh context".
 - Do not draw your own comparison sheets or contact sheets; the page is the fixed format.
-- `project_status` is the list of what is waiting: unchecked notes and descriptions, missing licences, picks made without an independent review, slots with no pick (including empty ones). Use it when you report, instead of repeating warnings.
+- `project_status` is the list of what is waiting: unchecked notes and descriptions, missing licences, slots with no pick (including empty ones), archived slots. Use it when you report, instead of repeating warnings.
 
 ## Setting up a project
 
-1. `create_project` with slots that match the deliverables (twelve calendar months, or concept and asset slots for a game).
+1. `create_project` with slots that match the deliverables (concepts, pages, or concept and asset slots for a game). Slots removed from project.toml later are archived: their images stay findable by id.
 2. `import_images` into the right folders. `styles`, `props`, `backgrounds`, `bases` and subject photos can be sent to a model; `inspiration` never is. If the look of the project lives in boards or mood images, put at least some in `styles`, or no request can carry the look. SVG, pixel art and small images need no preparation; image-studio enlarges and flattens them for each model.
 3. Recurring subjects (a pet, a product, a character) become subjects with `create_subject`; write the description from the photos, not from memory.
 4. Record licences and notes with `set_ref_info`, then check notes and descriptions with the person using `review_page(check=[...])`, which puts each text beside its pictures. A description approved from text alone has misled edits before.
@@ -26,12 +27,17 @@ Every round ends with the person choosing. Plan for that from the start:
 
 ## A round
 
-1. `generate` (or `edit` for a change to an existing image). Ask for two candidates when results vary. To compare models, run the same request on each.
+1. `generate` (or `edit` for a change to an existing image). Ask for two candidates when results vary. To compare models, run the same request on each. When the base is a recent photo of the subject, pass `describe_subjects: false` so the photo alone carries the likeness; a written description made from older photos pulls the wrong way.
 2. Check what came back at full size with `inspect_image`; for an edit, `compare_images` shows how much changed and where.
-3. Independent review, then the person's page, as above.
+3. The person's page, as above.
 4. `select_output(stage="concept")` for an approved direction, `stage="final"` for the deliverable.
 
 Choosing a model: `list_models` carries measured notes (speed, real sizes, how much an edit redraws). For a small change that must leave the rest alone, pick the model whose notes say it changes least.
+
+## Finals: crop, then upscale once
+
+- `crop_output(source, box, rotate)` crops and straightens without repainting anything; the result is a new output linked to its source. Crop before upscaling, and crop the original, never an upscale.
+- `upscale` (the project's default upscaler, `target="print"`) enlarges once, last, and saves an exact print-size copy beside the result. Check the face at 100% afterwards, then mark the upscale as the final.
 
 ## Pixel-art assets
 
@@ -48,7 +54,7 @@ The route that worked: generate the asset large on a plain background, asking fo
 
 ## Work made outside image-studio
 
-Hand clean-ups, retouches in a photo editor, and art drawn in code all come back with `add_output`, naming how they were made and the output they came from. Then they can be reviewed and picked like generated images. Do not import finished work as references just to get it into the project.
+Hand clean-ups, retouches in a photo editor, and art drawn in code all come back with `add_output`, naming how they were made and the output they came from. Then they can be checked and picked like generated images. Do not import finished work as references just to get it into the project.
 
 ## Money
 

@@ -9,3 +9,6 @@ __pycache__/
 dev/
 docs/qa-*.md
 docs/gulp-*.md
+
+# Built extensions
+dist/

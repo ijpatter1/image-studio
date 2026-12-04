@@ -1,0 +1,83 @@
+{
+  "manifest_version": "0.4",
+  "name": "image-studio",
+  "display_name": "image-studio",
+  "version": "0.1.0",
+  "description": "Image generation and editing in Claude desktop through Replicate, with projects, subjects, review pages, upscaling and spending limits.",
+  "long_description": "image-studio is a local MCP server. It sends your prompts and reference images to image models on Replicate (GPT Image, Nano Banana, FLUX, Seedream and others), saves every result with a record of how it was made, and keeps projects with recurring subjects, briefs and review pages. Every image is a paid prediction on your Replicate account.",
+  "author": {
+    "name": "Ian Patterson",
+    "url": "https://github.com/ijpatter1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ijpatter1/image-studio"
+  },
+  "homepage": "https://github.com/ijpatter1/image-studio",
+  "documentation": "https://github.com/ijpatter1/image-studio#readme",
+  "support": "https://github.com/ijpatter1/image-studio/issues",
+  "license": "MIT",
+  "keywords": [
+    "image generation",
+    "replicate",
+    "gpt-image",
+    "nano banana",
+    "flux",
+    "upscaling"
+  ],
+  "server": {
+    "type": "uv",
+    "entry_point": "main.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--frozen",
+        "--no-dev",
+        "--quiet",
+        "--directory",
+        "${__dirname}",
+        "python",
+        "${__dirname}/main.py"
+      ],
+      "env": {
+        "IMAGE_STUDIO_EXTENSION": "1",
+        "REPLICATE_API_TOKEN": "${user_config.replicate_api_token}",
+        "OUTPUT_DIR": "${user_config.output_dir}",
+        "LIBRARY_DIR": "${user_config.output_dir}/library",
+        "DAILY_MAX_COST": "${user_config.daily_max_cost}"
+      }
+    }
+  },
+  "tools_generated": true,
+  "user_config": {
+    "replicate_api_token": {
+      "type": "string",
+      "title": "Replicate API token",
+      "description": "Starts with r8_. Create one at replicate.com/account/api-tokens. Images are billed to this account.",
+      "sensitive": true,
+      "required": true
+    },
+    "output_dir": {
+      "type": "directory",
+      "title": "Image folder",
+      "description": "One-off images go in dated folders here, and the shared library of subjects and references goes in its library folder. Projects can live anywhere in your home folder.",
+      "default": "${HOME}/Pictures/Claude",
+      "required": true
+    },
+    "daily_max_cost": {
+      "type": "number",
+      "title": "Daily spending limit (US dollars)",
+      "description": "image-studio stops and asks before going past this in a day, counting models with a published price.",
+      "default": 25,
+      "min": 1,
+      "max": 1000,
+      "required": true
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "darwin"
+    ]
+  }
+}
