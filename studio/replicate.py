@@ -27,7 +27,7 @@ class Permanent(RuntimeError):
 
 def headers() -> dict:
     if not TOKEN:
-        raise RuntimeError("No Replicate token. Add it in Claude desktop under Settings, then Extensions, then image-studio."
+        raise RuntimeError("No Replicate token. Add it in Claude desktop under Settings, then Plugins, then image-studio."
                            if FROM_EXTENSION else "REPLICATE_API_TOKEN is not set. Run ./setup.sh in the image-studio folder.")
     return {"Authorization": f"Bearer {TOKEN}"}
 
@@ -114,6 +114,17 @@ async def create_prediction(c: httpx.AsyncClient, slug: str, model_input: dict) 
     if r.status_code >= 500:  # a gateway error can arrive after the prediction was made
         raise RuntimeError(f"Replicate answered {r.status_code} to the create request. The prediction may have been "
                            "created; call check_job() to look for it before trying again.")
+    if r.status_code == 402:
+        from .models import BILLING_PAGE, free_trial_models  # imported here: models imports this module
+        free = ", ".join(free_trial_models()) or "none listed"
+        raise Permanent(f"Replicate refused to run {slug}: 402 Payment Required. The Replicate account has no billing "
+                        f"set up, or its credit has run out, for this model. Nothing was charged for this request. "
+                        f"Models a new account can try without billing: {free} (a limited number of runs). To use "
+                        f"{slug}, add billing at {BILLING_PAGE}. Replicate's own words: {r.text[:300]}")
+    if r.status_code == 410:
+        raise Permanent(f"Replicate refused to run {slug}: 410 Gone. Replicate has retired this model, so it will "
+                        f"refuse every request; nothing was charged. Pick another model; a newer image-studio "
+                        f"release removes it. Replicate's own words: {r.text[:300]}")
     if r.status_code >= 400:
         raise RuntimeError(f"Replicate rejected the request ({r.status_code}): {r.text[:800]}")
     try:

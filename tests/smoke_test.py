@@ -477,6 +477,9 @@ async def main():
         res = await s.call_tool("generate", {"request": "x", "project": "spring", "slot": "hero", "inputs": [{"id": "moodboard"}]})
         check(res.isError and "inspiration" in err(res), "inspiration refused")
         res = await s.call_tool("generate", {"request": "x", "project": "spring", "slot": "hero",
+                                             "inputs": [{"id": "style"}, {"id": "moodboard"}]})
+        check(res.isError and "inspiration" in err(res), "inspiration refused by name among other inputs")
+        res = await s.call_tool("generate", {"request": "x", "project": "spring", "slot": "hero",
                                              "inputs": [{"id": str(pics / "blanket.png")}]})
         check(res.isError and "import" in err(res), "raw paths refused where licenses are required")
         res = await s.call_tool("generate", {"request": "x", "project": "spring", "slot": "hero", "subjects": ["ghost"]})

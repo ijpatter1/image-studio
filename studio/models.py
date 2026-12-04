@@ -44,6 +44,7 @@ class Model:
     byok_field: str = ""       # input that takes the provider's own API key, if the model has one
     byok_setting: str = ""     # the .env name holding that key
     notes: str = ""            # measured behaviour, shown in list_models
+    free_trial: bool = False   # listed in Replicate's "Try for free" collection: new accounts can run it without billing
     fixed: dict = field(default_factory=dict)
     price: dict = field(default_factory=dict)
     price_per_input_image: float = 0.0
@@ -100,6 +101,7 @@ class Model:
                           if self.price_per_output_mp else
                           {f"up to {mp} MP": usd for mp, usd in self.price_by_output_mp} or None),
                 "measured": self.notes or None,
+                "free_trial": FREE_TRIAL_NOTE if self.free_trial else None,
             }
         return {
             "model": self.key, "slug": self.slug, "label": self.label,
@@ -112,10 +114,30 @@ class Model:
             "seed": bool(self.seed_field),
             "known_price_per_image": self.price or None,
             "measured": self.notes or None,
+            "free_trial": FREE_TRIAL_NOTE if self.free_trial else None,
         }
 
 
 KNOWN_FIELDS = set(Model.__dataclass_fields__) - {"key"}
+
+BILLING_PAGE = "https://replicate.com/account/billing"
+FREE_TRIAL_NOTE = ("In Replicate's Try for free collection: a new account can run it a limited number of times without "
+                   "billing. Replicate does not say how many runs are left.")
+
+
+def cost_note(m: Model, cost: float | None) -> str:
+    """What the estimated cost does and does not mean. Replicate's API reports no price or balance, so image-studio
+    can only estimate from published prices."""
+    if m.free_trial:
+        return ("May have been free: this model is in Replicate's Try for free collection. Replicate does not report "
+                f"what a run cost or how many free runs are left; the account's billing page shows it: {BILLING_PAGE}")
+    if cost is None:
+        return f"No published price, so the cost is unknown. Replicate's billing page shows what was charged: {BILLING_PAGE}"
+    return f"An estimate from the published price, not Replicate's bill. The billing page shows the real charges: {BILLING_PAGE}"
+
+
+def free_trial_models() -> list[str]:
+    return [k for k, m in load_models().items() if m.free_trial]
 
 
 def load_models() -> dict[str, Model]:

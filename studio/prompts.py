@@ -33,7 +33,8 @@ TEMPLATES = {
 
 
 def order_inputs(inputs: list[tuple[str, Ref]]) -> list[tuple[str, Ref]]:
-    return sorted(inputs, key=lambda x: ROLE_ORDER.index(x[0]))
+    # a role outside ROLE_ORDER (an inspiration image) sorts last, so the input check can refuse it by name
+    return sorted(inputs, key=lambda x: ROLE_ORDER.index(x[0]) if x[0] in ROLE_ORDER else len(ROLE_ORDER))
 
 
 def _join(names: list[str]) -> str:

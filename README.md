@@ -4,11 +4,11 @@ A local MCP server that gives Claude desktop image generation and editing throug
 
 ## Install
 
-You need a Mac with the Claude desktop app, and a Replicate account with billing set up and an API token (replicate.com/account/api-tokens). Every image is a paid Replicate prediction, billed to your account. The guards below cap spending per call and per day.
+You need a Mac with the Claude desktop app and a Replicate account (Replicate signs you in with GitHub). A new account already has an API token at replicate.com/account/api-tokens. Models marked `free_trial` (FLUX.1 dev, FLUX1.1 Pro, FLUX.1 Kontext Pro, Ideogram 3.0 Turbo and the Topaz upscaler) run a limited number of times without billing; every other model needs billing set up, and each image is billed to your account. Replicate's API reports no balance or prices, so image-studio's spend figures are estimates from published prices. The guards below cap spending per call and per day.
 
 1. Download the newest `image-studio-<version>.mcpb` from [Releases](https://github.com/ijpatter1/image-studio/releases/latest).
 2. Double-click it. Claude desktop opens an install screen: paste your Replicate token, choose the image folder and a daily spending limit, and install.
-3. Add the skills: in Claude, go to Customize, then Plugins, then Add, then Add marketplace, and enter `ijpatter1/image-studio`. Add the image-studio plugin. New versions of its skills arrive from this repo.
+3. Add the skills: in Claude desktop, go to Settings, then Plugins, add a marketplace, and enter `ijpatter1/image-studio`. Then install the image-studio plugin from it. New versions of its skills arrive from this repo.
 4. Start a new chat and say "set up image-studio". The setup skill checks your token and sets up a project for what you are making.
 
 The extension has only been used on macOS. To update, run the check skill ("check image-studio"): it says whether a newer release exists and what changed.
