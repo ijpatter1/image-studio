@@ -728,5 +728,43 @@ check(raises(lambda: models.upscale_input(tz, "2x", None, None, {"enhance_model"
       "extra cannot set the mode behind the tool's checks")
 check(raises(lambda: images.fit_exact(src, (10, 10), None, "heavy"), "none or light"), "unknown sharpening is refused")
 
+# ---------------------------------------------------------------- billing and retired models
+import asyncio as _aio  # noqa: E402
+import httpx as _hx  # noqa: E402
+from studio import replicate as _rep  # noqa: E402
+from studio.replicate import Permanent as _Perm  # noqa: E402
+
+def _create_with(status, body):
+    async def go():
+        transport = _hx.MockTransport(lambda req: _hx.Response(status, json=body))
+        async with _hx.AsyncClient(transport=transport) as c:
+            old = _rep.TOKEN
+            _rep.TOKEN = "r8_test"
+            try:
+                return await _rep.create_prediction(c, "openai/gpt-image-2.5-sunburst", {"prompt": "x"})
+            finally:
+                _rep.TOKEN = old
+    return _aio.run(go())
+
+try:
+    _create_with(402, {"detail": "You have insufficient credit"})
+    check(False, "a 402 is refused")
+except _Perm as e:
+    msg = str(e)
+    check("402 Payment Required" in msg and "flux-dev" in msg and "account/billing" in msg and "insufficient credit" in msg,
+          "a 402 names the cause, the free models, the billing page and Replicate's own words")
+try:
+    _create_with(410, {"detail": "Gone"})
+    check(False, "a 410 is refused")
+except _Perm as e:
+    check("410 Gone" in str(e) and "retired" in str(e), "a 410 says the model is retired")
+ms = models.load_models()
+check(ms["flux-dev"].free_trial and not ms["sunburst"].free_trial and "flux-dev" in models.free_trial_models()
+      and "imagen-4" not in ms, "free models are flagged; imagen-4 (retired) is gone")
+check("May have been free" in models.cost_note(ms["flux-dev"], None)
+      and "estimate" in models.cost_note(ms["krea-3"], 0.05)
+      and "unknown" in models.cost_note(ms["sunburst"], None), "cost notes say what an estimate means")
+check(ms["topaz"].summary()["free_trial"] and ms["flux-dev"].summary()["free_trial"], "list_models marks free models")
+
 print("\nALL PASSED" if not failed else "\nSOME CHECKS FAILED")
 sys.exit(1 if failed else 0)

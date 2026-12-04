@@ -58,4 +58,4 @@ Hand clean-ups, retouches in a photo editor, and art drawn in code all come back
 
 ## Money
 
-Models with a published price are checked against the project's limits before anything is sent; models without one need `confirm=true` above a few images. Say what a round will cost when it is known, and say when it is not.
+Models with a published price are checked against the project's limits before anything is sent; models without one need `confirm=true` above a few images. Before a round, say what it will cost at published prices when that's known, and say when it isn't. After a run, never state what it cost: pass on the result's `cost_note`, because Replicate reports no prices or balance, and models marked `free_trial` may have cost nothing. When Replicate refuses a run, pass on image-studio's message (402: no billing or credit for that model; 410: the model is retired) without adding a cause of your own.

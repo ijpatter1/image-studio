@@ -15,23 +15,27 @@ Look for image-studio's tools (`studio_info`, `generate`, `list_models`). If the
 
 If not, walk them through installing the extension. It runs on a Mac with the Claude desktop app.
 
-1. Replicate account: sign up at replicate.com, add a payment method under Account, then Billing (most image models are paid), and create a token at replicate.com/account/api-tokens. It starts with `r8_`. Tell them every image is billed to this account, usually a few cents each, and some models cost more.
+1. Accounts. Assume they have neither a GitHub nor a Replicate account.
+   - Replicate signs people in with GitHub, so they need a GitHub account first. They can create one at github.com, and GitHub lets them sign up with their Google account.
+   - Then sign in at replicate.com with GitHub. That creates the Replicate account.
+   - Open replicate.com/account/api-tokens. A new account already has a token there, starting with `r8_`; copy it. There's no need to create another.
+   - No card is needed to start. Some models are free to try on a new account (step 2 lists them). Other models, such as GPT Image 2.5 Sunburst, need billing set up at replicate.com/account/billing first.
 2. Download the newest `image-studio-<version>.mcpb` from https://github.com/ijpatter1/image-studio/releases/latest.
-3. Double-click the file, or drag it into the Claude desktop window. Claude desktop shows an install screen.
+3. Double-click the file. Claude desktop shows an install screen.
 4. On that screen: paste the token, keep or change the image folder, and set a daily spending limit. The default is 25 US dollars.
-5. Install, make sure the extension is turned on, then start a new chat. The tools appear in new chats.
+5. Install, check that image-studio is turned on under Settings, then Plugins, and start a new chat. The tools appear in new chats.
 
-If it was installed but the tools are missing: open Settings, then Extensions, check that image-studio is turned on, and start a new chat.
+If it was installed but the tools are missing: open Settings, then Plugins, check that image-studio is turned on, and start a new chat.
 
 ## 2. Check it works
 
 Call `studio_info`. It costs nothing.
 
 - `replicate` says ok: tell them which Replicate account it's connected to and where their images will be saved.
-- Token rejected or missing: Settings, then Extensions, then image-studio, paste the token again, then a new chat.
+- Token rejected or missing: Settings, then Plugins, then image-studio, paste the token again, then a new chat.
 - Can't reach Replicate: check the Mac is online, then try again.
 
-Then call `list_models` and tell them in one or two sentences which models they have, using the labels, not the keys. Don't list every field.
+Then tell them in one or two sentences which models they have, using the labels, not the keys. Say which are free to try on a new account: `studio_info` lists them under `free_trial_models`, and `list_models` marks each with `free_trial`. If they haven't set up billing on Replicate, only those will run.
 
 ## 3. Ask what they are making
 
@@ -46,7 +50,7 @@ Ask one question with these choices, and let them answer in their own words:
 
 Do only what their answer needs. Explain each thing you create in one line.
 
-One-off images: nothing to set up. Offer to make a first image together, with no project and `quality: "low"`. Say what it will cost if `list_models` shows a price, and say so if the price isn't known. Images land in dated folders inside their image folder.
+One-off images: nothing to set up. Offer to make a first image together, with no project. If they haven't set up billing, use one of the free models. Images land in dated folders inside their image folder.
 
 A recurring subject (a pet, a product, a person):
 1. Ask for 3 to 6 recent, sharp photos showing the subject clearly from different angles, anywhere in their home folder, and for their paths (copied as described above). Recent matters: a pet's face changes with age.
@@ -93,7 +97,15 @@ Game or app art:
 Say both of these once, briefly:
 
 - Only send photos they own or are licensed to use with AI tools. Many stock libraries ban this. Inspiration images from other photographers go in `inspiration`, which is never sent.
-- Every image is billed by Replicate. Drafts at low quality cost less. image-studio stops before a call goes past the project's limits or the daily limit, and asks first.
+- Free models run a limited number of times on a new account. Replicate doesn't say how many are left. Every other model is billed by Replicate, and image-studio stops before a call goes past the project's limits or the daily limit, and asks first.
+
+## Money and refusals: say only what you know
+
+Replicate's API doesn't report a balance, what a run cost, or how many free runs are left. So:
+
+- Never state what an image cost. Each result has a `cost_note`: pass on what it says. A published-price estimate is an estimate, and a free model's run may have cost nothing.
+- When a run is refused, pass on image-studio's message as it is. It names the reason Replicate gave (402 means no billing or no credit for that model; 410 means Replicate retired the model) and what to do. Don't add a cause of your own, such as an earlier run using up credit.
+- For the real balance and charges, send them to replicate.com/account/billing.
 
 ## 6. Hand over
 

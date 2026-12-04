@@ -332,7 +332,7 @@ async def _launch(t0: float, p, m, inputs: list[tuple[str, library.Ref]], reques
                        "prompt": prompt, "subjects": names, "described": prompts.described(names, describe),
                        "placeholders": placeholders,
                        "parent": parent.id if parent else None, "parent_file": str(parent.path) if parent else None,
-                       "estimated_cost": cost,
+                       "estimated_cost": cost, "cost_note": models.cost_note(m, cost),
                        "settings": {"model": m.key, "aspect": aspect, "resolution": resolution, "quality": quality,
                                     "count": count, "seed": seed}}}
     job_id = await asyncio.to_thread(jobs.new_job, spec, repeat)
@@ -695,6 +695,7 @@ async def upscale(
                           "request": f"upscale {sw}x{sh} to {tw}x{th} with {m.key}{how}", "prompt": None,
                           "subjects": rec.get("subjects", []), "placeholders": False, "parent": src.id,
                           "parent_file": str(src.path), "estimated_cost": cost,
+                          "cost_note": models.cost_note(m, cost),
                           "settings": {"model": m.key, "factor": f,
                                        "behaviour": "generative" if (m.behaviour == "generative" or any(
                                            (extra or {}).get(k) for k in m.generative_inputs)) else m.behaviour,
@@ -1521,9 +1522,13 @@ async def studio_info() -> str:
     one-off images, the shared library and image-studio's own state are kept. Free: it bills nothing."""
     info = {"version": version(), "one_offs": f"{OUTPUT_DIR}/<date>/", "library": str(LIBRARY_DIR),
             "state": str(STATE_DIR), "daily_limits": {"images": DAILY_MAX_IMAGES, "cost_usd": DAILY_MAX_COST},
-            "spend_today": store.spend_today(), "token_from": TOKEN_SOURCE if TOKEN else None}
+            "spend_today": store.spend_today(), "token_from": TOKEN_SOURCE if TOKEN else None,
+            "spend_note": ("image-studio's own estimate from published prices; models without a price and free runs "
+                           "are not counted. Replicate's API reports no balance or charges: the real figures are at "
+                           f"{models.BILLING_PAGE}"),
+            "free_trial_models": models.free_trial_models()}
     if not TOKEN:
-        info["replicate"] = "no token set: add it in Claude desktop under Settings > Extensions > image-studio"
+        info["replicate"] = "no token set: add it in Claude desktop under Settings, then Plugins, then image-studio"
         return _text(info)
     try:
         async with httpx.AsyncClient(timeout=20) as c:

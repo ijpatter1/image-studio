@@ -14,12 +14,14 @@ Work in this order and stop at the first step that fails. Report what you found 
 - `git status` is clean, and you are on `main` or a branch from it.
 - All three test suites pass, one at a time, because the first two share a port:
   `uv run python tests/smoke_test.py`, `uv run python tests/crash_test.py`, `uv run --group qa python tests/units_test.py`.
+- Run them again with `uv run -p 3.14 ...` (and any newer Python). Claude desktop installs its own Python for the extension, and on 4 Dec 2026 it chose 3.14, so users may run a newer Python than the one you develop on.
 
 ## 2. Replicate
 
 Run `uv run python scripts/check_replicate.py`. It bills nothing and prints three things:
 
 - Entries whose schema no longer matches. Read the model's page at `https://replicate.com/<slug>/llms.txt` and its live schema, then fix the entry in `models.toml`: field names, value lists, size tables, limits. Update the "read <date>" line at the top of the file.
+- The schema check can't see a retired model: Replicate keeps the page and schema but answers `410 Gone` to every run (google/imagen-4, Dec 2026). If users report a 410, remove the entry.
 - Entries whose latest version changed since the baseline in `replicate-versions.json`. A new version can change behaviour without breaking the schema. Read the page for changes in limits, sizes or price, and update `notes` and `price`. If behaviour matters for a model's `notes` (speed, real output sizes, how much an edit redraws), measure it with one cheap real call. Say what it will cost first and get the maintainer's yes.
 - Image models in Replicate's image collections that `models.toml` doesn't have, most-run first. Don't add them all. Propose at most a few, each with a reason (it leads an editing or text-to-image ranking, or it fills a gap such as a faithful upscaler), and add only the ones the maintainer picks. A new entry follows the field guide at the top of `models.toml`.
 
