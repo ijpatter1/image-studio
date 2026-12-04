@@ -1579,7 +1579,7 @@ async def studio_info() -> str:
     if not TOKEN:
         info["replicate"] = ("no token set: if the person has no Replicate account yet, read guide('setup'), which "
                              "walks them through it; the token goes in Claude desktop under Settings, then Plugins, "
-                             "then image-studio")
+                             "then image-studio's Settings")
         return _text(info)
     try:
         async with httpx.AsyncClient(timeout=20) as c:

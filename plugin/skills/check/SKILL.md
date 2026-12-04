@@ -11,10 +11,10 @@ This is for the person using image-studio, who may not be technical. It reads an
 
 Call `studio_info`. It costs nothing.
 
-- `replicate` not ok: tell them how to fix it (paste the token again under Settings, then Plugins, then image-studio, then start a new chat), and stop there until it's fixed.
+- `replicate` not ok: tell them how to fix it (roll a new token at replicate.com/account/api-tokens, then open Settings, then Plugins, search for image-studio, click its Settings, and paste it), and stop there until it's fixed.
 - Note the `version` for step 3.
 - Spending: report `spend_today` with its `spend_note`. It's image-studio's own estimate, not Replicate's bill. Replicate's API doesn't report a balance or free runs left, so for those, send them to replicate.com/account/billing. Never give a balance or a free-run count yourself.
-- If `studio_info` itself is missing, the extension is off or not installed. Tell them to open Settings, then Plugins, turn image-studio on, and start a new chat. If it isn't listed there, the setup guide covers installing it.
+- If `studio_info` itself is missing, the extension is off or not installed. Tell them to open Settings, then Plugins, search for image-studio, and switch it on, and start a new chat. If it isn't listed there, the setup guide covers installing it.
 - `replicate` says Replicate answered with an error (not 401): quote the status code and say it's on Replicate's side or the account's (billing, for example). Suggest checking replicate.com/account.
 
 ## 2. The models

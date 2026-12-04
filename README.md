@@ -8,7 +8,8 @@ You need a Mac with the Claude desktop app.
 
 1. [Download image-studio](https://github.com/ijpatter1/image-studio/releases/latest/download/image-studio.mcpb).
 2. Double-click the file, then Install. You can leave the Replicate token empty.
-3. Start a new chat in Claude and say "set up image-studio".
+3. Switch it on: in Claude desktop, open Settings, then Plugins, search for image-studio, and switch it on.
+4. Start a new chat and say "set up image-studio".
 
 Claude takes it from there: creating a free Replicate account if you don't have one, where to paste its token, and your first image. Some models are free to try on a new Replicate account. Every other model needs billing set up on Replicate, and each image is billed to your account.
 
