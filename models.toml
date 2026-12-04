@@ -1,0 +1,293 @@
+# Image models on Replicate and how image-studio's generic settings map onto each one.
+#
+# Generic settings: prompt, input images, aspect ("1:1", "3:2"...), resolution ("1k", "2k", "4k"),
+# quality (model-specific words), count, seed. Each entry says which input field takes each one.
+# Before the first call to a model, the server reads the model's live schema from Replicate and checks
+# every field name and value it is about to send, so a wrong entry fails with a clear message before
+# anything is billed. `list_models(check=true)` runs that check for every model.
+#
+# Specs from each model's Replicate page (replicate.com/<slug>/llms.txt), read 22 Oct 2026.
+#
+# Fields:
+#   slug              Replicate owner/name
+#   images_field      input field for reference images; images_kind "list" or "single"; images_max
+#   aspect_field      field for the aspect ratio
+#   size_table        for models whose aspect field takes explicit sizes: "aspect/resolution" = value
+#   resolution_field  field for the resolution, with resolution_map from generic to the model's values
+#   quality_field     field for quality, with quality_values
+#   count_field       field for several images in one prediction (count_max); without it the server
+#                     runs one prediction per image
+#   seed_field        field for a seed, if the model has one
+#   aspect_values     model words passed through as the aspect (e.g. "auto", "match_input_image")
+#   input_min_side, input_max_mp
+#                     published limits on each input image (short side in px, megapixels); inputs are
+#                     enlarged or reduced to meet them, and a shape that cannot meet both is refused
+#   images_inline     send input images as data URLs (for models that reject URLs without a file extension)
+#   byok_field        input that takes the provider's own API key; byok_setting names it in .env
+#   fixed             values always sent (output format, fallbacks off)
+#   notes             measured behaviour (speed, real output sizes, C2PA, how much edits redraw)
+#   price             known price per output image by resolution, in US dollars (empty if unpublished)
+
+[sunburst]
+slug = "openai/gpt-image-2.5-sunburst"
+label = "OpenAI GPT Image 2.5 Sunburst: highest-ranked for editing from several images"
+notes = "Measured 23 Oct 2026 at quality low: about 12 s at 1k, 14 s at 2k, 20 s at 4k (3840x2160), 35 s with 16 reference images. Outputs carry C2PA Content Credentials. Edits redraw the whole image (blurred change about 12 on a simple colour change)."
+images_field = "input_images"
+images_kind = "list"
+images_max = 16
+aspect_field = "aspect_ratio"
+quality_field = "quality"
+quality_values = ["low", "medium", "high", "xhigh", "max", "auto"]
+count_field = "number_of_images"
+count_max = 10
+aspect_values = ["auto"]
+byok_field = "openai_api_key"
+byok_setting = "OPENAI_API_KEY"
+fixed = { output_format = "png" }
+[sunburst.size_table]
+"1:1/1k" = "1024x1024"
+"1:1/2k" = "2048x2048"
+"3:2/1k" = "1536x1024"
+"2:3/1k" = "1024x1536"
+"4:3/1k" = "1536x1152"
+"3:4/1k" = "1152x1536"
+"16:9/2k" = "2048x1152"
+"9:16/2k" = "1152x2048"
+"16:9/4k" = "3840x2160"
+"9:16/4k" = "2160x3840"
+
+[flare]
+slug = "openai/gpt-image-2.5-flare"
+label = "OpenAI GPT Image 2.5 Flare: faster sibling of Sunburst, same inputs"
+notes = "Measured 23 Oct 2026 at quality low: about 9 to 12 s; 9:16 at 2k gives 1152x2048. C2PA present. Edits redraw the whole image (blurred change about 13)."
+images_field = "input_images"
+images_kind = "list"
+images_max = 16
+aspect_field = "aspect_ratio"
+quality_field = "quality"
+quality_values = ["low", "medium", "high", "xhigh", "max", "auto"]
+count_field = "number_of_images"
+count_max = 10
+aspect_values = ["auto"]
+byok_field = "openai_api_key"
+byok_setting = "OPENAI_API_KEY"
+fixed = { output_format = "png" }
+[flare.size_table]
+"1:1/1k" = "1024x1024"
+"1:1/2k" = "2048x2048"
+"3:2/1k" = "1536x1024"
+"2:3/1k" = "1024x1536"
+"4:3/1k" = "1536x1152"
+"3:4/1k" = "1152x1536"
+"16:9/2k" = "2048x1152"
+"9:16/2k" = "1152x2048"
+"16:9/4k" = "3840x2160"
+"9:16/4k" = "2160x3840"
+
+[gpt-image-2]
+slug = "openai/gpt-image-2"
+label = "OpenAI GPT Image 2"
+notes = "Measured 23 Oct 2026 at quality low: about 12 s; 3:2 gives 1536x1024. C2PA present. Edits redraw the whole image (blurred change about 14)."
+images_field = "input_images"
+images_kind = "list"
+images_max = 16
+aspect_field = "aspect_ratio"
+quality_field = "quality"
+quality_values = ["low", "medium", "high", "auto"]
+count_field = "number_of_images"
+count_max = 10
+aspect_values = ["auto"]
+byok_field = "openai_api_key"
+byok_setting = "OPENAI_API_KEY"
+fixed = { output_format = "png" }
+[gpt-image-2.size_table]
+"1:1/1k" = "1024x1024"
+"3:2/1k" = "1536x1024"
+"2:3/1k" = "1024x1536"
+
+["nano-banana-2.1"]
+slug = "google/nano-banana-2.1"
+label = "Google Nano Banana 2.1: 14 references, up to 4K"
+notes = "Measured 23 Oct 2026: about 15 to 24 s; 1K square is 1024x1024, 2K at 3:2 is 2528x1696. C2PA present. Edits keep the layout fairly well (blurred change about 8)."
+images_field = "image_input"
+images_kind = "list"
+images_max = 14
+aspect_field = "aspect_ratio"
+resolution_field = "resolution"
+resolution_map = { "1k" = "1K", "2k" = "2K", "4k" = "4K" }
+fixed = { output_format = "png" }
+
+[nano-banana-pro]
+slug = "google/nano-banana-pro"
+label = "Google Nano Banana Pro: 14 references, up to 4K"
+notes = "Measured 23 Oct 2026: about 18 to 24 s; 2K at 4:5 is 1856x2304. C2PA present. Edits keep the layout best of the models tested (blurred change about 3)."
+images_field = "image_input"
+images_kind = "list"
+images_max = 14
+aspect_field = "aspect_ratio"
+resolution_field = "resolution"
+resolution_map = { "1k" = "1K", "2k" = "2K", "4k" = "4K" }
+fixed = { output_format = "png", allow_fallback_model = false }
+
+[nano-banana-2]
+slug = "google/nano-banana-2"
+label = "Google Nano Banana 2: fast, 14 references, up to 4K"
+notes = "Measured 23 Oct 2026: about 11 to 13 s, also with 14 reference images; 4K at 16:9 is 5504x3072 (about 20 MB). C2PA present. Edits keep the layout well (blurred change about 4)."
+images_field = "image_input"
+images_kind = "list"
+images_max = 14
+aspect_field = "aspect_ratio"
+resolution_field = "resolution"
+resolution_map = { "1k" = "1K", "2k" = "2K", "4k" = "4K" }
+fixed = { output_format = "png" }
+
+[seedream-5-pro]
+slug = "bytedance/seedream-5-pro"
+label = "ByteDance Seedream 5.0 Pro: 10 references, up to 2K"
+notes = "Measured 23 Oct 2026: the slowest, 44 s for text only and up to 168 s with 10 references, so results usually arrive after the tool call returns. Its 1K is 1408x1408 and 2K at 3:2 is 2448x1632. C2PA present. Edits: blurred change about 7."
+images_field = "image_input"
+images_kind = "list"
+images_max = 10
+aspect_field = "aspect_ratio"
+resolution_field = "size"
+resolution_map = { "1k" = "1K", "2k" = "2K" }
+fixed = { output_format = "png" }
+price = { "1k" = 0.045, "2k" = 0.09 }
+
+[krea-3]
+slug = "krea/krea-3"
+label = "Krea 3: 8 references, up to 2K; takes a seed, but the same seed did not repeat an image in testing"
+notes = "Measured 23 Oct 2026: fast, about 5 to 17 s (36 s with 8 references); 2k at 16:9 is 2736x1536. No C2PA. The same seed did not repeat an image. Edits redraw heavily (blurred change about 16)."
+images_field = "images"
+images_kind = "list"
+images_max = 8
+aspect_field = "aspect_ratio"
+resolution_field = "resolution"
+resolution_map = { "1k" = "1k", "2k" = "2k" }
+seed_field = "seed"
+price = { "1k" = 0.05, "2k" = 0.08 }
+price_per_input_megapixel = 0.02
+
+[flux-3-image]
+slug = "black-forest-labs/flux-3-image"
+label = "Black Forest Labs FLUX 3 Image: 10 references, up to 4K"
+notes = "Measured 23 Oct 2026: about 21 to 26 s at 1k, 84 s at 4k (4096x4096, about 28 MB); 21:9 at 1k is 1568x672. No C2PA. Edits: blurred change about 6."
+images_field = "images"
+images_kind = "list"
+images_max = 10
+input_min_side = 256   # schema: each image at least 256x256 px and at most 16 MP
+input_max_mp = 16.777216   # read as 2^24 pixels, so FLUX's own 4096x4096 output can go back in unchanged
+aspect_field = "aspect_ratio"
+resolution_field = "resolution"
+resolution_map = { "1k" = "1k", "2k" = "2k", "4k" = "4k" }
+fixed = { output_format = "png" }
+
+[grok-imagine-2]
+slug = "xai/grok-imagine-image-2"
+label = "xAI Grok Imagine Image 2.0: one input image, up to 2K"
+notes = "Measured 23 Oct 2026: about 12 s at 1k; 2k at 16:9 is 2816x1584. No C2PA. Its image input rejects Replicate file links, so images go inline (fixed after the test; image input not yet re-tested live)."
+images_field = "image"
+images_kind = "single"
+images_max = 1
+images_inline = true
+aspect_field = "aspect_ratio"
+resolution_field = "resolution"
+resolution_map = { "1k" = "1k", "2k" = "2k" }
+quality_field = "quality"
+quality_values = ["low", "medium"]
+price = { "1k" = 0.04, "2k" = 0.04 }
+price_per_input_image = 0.01
+
+# ---------------------------------------------------------------- upscalers (kind = "upscale")
+#
+# Upscalers take one image and a factor, and no prompt; the upscale tool uses them, generate and edit refuse them.
+# Fields of their own:
+#   kind               "upscale"
+#   behaviour          "faithful" (sharpens what is there) or "generative" (repaints fine detail)
+#   scale_field        input taking the factor, with scale_map from factor ("2") to the model's value ("2x");
+#                      scale_range = [min, max] for a model taking any factor; no scale_field: the model decides
+#   mode_field         the model's own enhancement modes (mode_values, mode_default)
+#   creativity_field   how far a generative model may repaint (creativity_range = [min, max])
+#   input_max_side, input_max_mp, input_max_bytes, max_output_mp, max_output_side
+#                      published limits; a source over an input limit is refused, never shrunk (a PNG over the
+#                      byte limit goes as JPEG); outputs are also capped at 150 MP, so they can be decoded and checked
+#   generative_inputs  inputs that make a faithful upscaler repaint when switched on through extra
+#   price_by_output_mp [[up_to_megapixels, dollars], ...] or price_per_output_mp with price_min
+# Specs from each model's Replicate page (replicate.com/<slug>/llms.txt) and the providers' API docs, read 25 Oct 2026.
+
+[topaz]
+kind = "upscale"
+slug = "topazlabs/image-upscale"
+label = "Topaz Labs image upscale (Gigapixel modes): faithful, up to 6x, priced by output size"
+behaviour = "faithful"
+notes = "Measured 25 Oct 2026: about 15 to 18 s for 2048 px at 2x (4096x4096 PNG). High Fidelity V2 and Standard V2 returned identical pixels on two images, so on Replicate the mode may make no difference. Raw change from the source about 2 to 3 (faithful). Face enhancement (generative) is switched off here; turn it on through extra. Price per Replicate's table: one unit ($0.05) up to 24 MP."
+images_field = "image"
+images_kind = "single"
+images_max = 1
+scale_field = "upscale_factor"
+scale_map = { "2" = "2x", "4" = "4x", "6" = "6x" }
+mode_field = "enhance_model"
+mode_values = ["Standard V2", "Low Resolution V2", "CGI", "High Fidelity V2", "Text Refine"]
+mode_default = "High Fidelity V2"
+fixed = { output_format = "png", face_enhancement = false }
+generative_inputs = ["face_enhancement"]
+max_output_mp = 512
+price_by_output_mp = [[24, 0.05], [48, 0.10], [60, 0.15], [96, 0.20], [132, 0.24], [168, 0.29], [336, 0.53], [512, 0.82]]
+
+[google-upscaler]
+kind = "upscale"
+slug = "google/upscaler"
+label = "Google Imagen upscaler: 2x or 4x, up to 17 MP"
+behaviour = "faithful"
+notes = "Broken on Replicate as of 25 Oct 2026: both test predictions failed with a 404 from Google's imagen-4.0-upscale-preview endpoint behind it; the entry passes the schema check but the model does not run. Published: inputs up to 10 MB; output up to 17 megapixels. Price not published on Replicate."
+images_field = "image"
+images_kind = "single"
+images_max = 1
+scale_field = "upscale_factor"
+scale_map = { "2" = "x2", "4" = "x4" }
+input_max_bytes = 10000000
+max_output_mp = 17
+
+[bria]
+kind = "upscale"
+slug = "bria/increase-resolution"
+label = "Bria Increase Resolution: 2x or 4x without regenerating content"
+behaviour = "faithful"
+notes = "Measured 25 Oct 2026: 1024 px at 2x gave 2048x2048 in about 5 s; a 2048 px source came back at 2048x2048 (not enlarged), so its real output limit is about 2048 px a side, not the published 8192. Preserves content (raw change about 3). Price not published on Replicate."
+images_field = "image"
+images_kind = "single"
+images_max = 1
+scale_field = "desired_increase"
+scale_map = { "2" = 2, "4" = 4 }
+max_output_side = 2048   # measured: a 2048 px source was returned unenlarged
+
+[recraft-crisp]
+kind = "upscale"
+slug = "recraft-ai/recraft-crisp-upscale"
+label = "Recraft Crisp Upscale: sharper and cleaner, content kept; the model picks the factor"
+behaviour = "faithful"
+notes = "Measured 25 Oct 2026: it aims for 4096 px: 2048 px became 4096x4096 (2x) and 1024 px became 4096x4096 (4x), in about 14 s; returned without metadata (no C2PA). Raw change about 2.4 to 3.4 (faithful). Published (Recraft API docs): inputs 32 to 4096 px a side and up to 16 MP. $0.004 a call from Recraft directly; Replicate's price not published."
+images_field = "image"
+images_kind = "single"
+images_max = 1
+input_max_side = 4096
+input_max_mp = 16
+input_max_bytes = 20000000
+
+[clarity-pro]
+kind = "upscale"
+slug = "philz1337x/clarity-pro-upscaler"
+label = "Clarity Pro: generative upscaler, creativity -10 (closer to the source) to 10"
+behaviour = "generative"
+notes = "Measured 25 Oct 2026 at creativity -5: 2048 px to 4096x4096 in about 70 s, $0.50 at the published $0.03 per output megapixel; raw change about 3 to 4, the most of the upscalers tested. Output up to 64 MP; its readme points to Crystal when a person's identity must be kept."
+images_field = "image"
+images_kind = "single"
+images_max = 1
+scale_field = "scale_factor"
+scale_map = { "2" = 2, "4" = 4, "8" = 8, "16" = 16 }
+creativity_field = "creativity"
+creativity_range = [-10, 10]
+fixed = { output_format = "png" }
+max_output_mp = 64
+price_per_output_mp = 0.03
+price_min = 0.03

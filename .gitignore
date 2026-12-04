@@ -1,0 +1,11 @@
+.env
+*.tmp
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Local only: backups, scratch projects and internal test notes
+dev/
+docs/qa-*.md
+docs/gulp-*.md
