@@ -1,11 +1,11 @@
 ---
 name: workflows
-description: "Use when doing image work with the image-studio tools: setting up a project, running a round that ends with the person's picks, cropping and upscaling finals, pixel-art assets, or bringing outside work back in."
+description: Use when doing image work with the image-studio tools: setting up a project, running a round that ends with the person's picks, cropping and upscaling finals, pixel-art assets, or bringing outside work back in.
 ---
 
 # Working with image-studio
 
-image-studio's tools generate and edit images through Replicate, keep a record of every image, and hold projects (subjects, references, briefs, slots, guards). This skill is the order of work that has held up in real projects. The tool descriptions have the details; read them when a step names a tool.
+image-studio's tools generate and edit images through Replicate, keep a record of every image, and hold projects (subjects, references, briefs, slots, guards). This guide is the order of work that has held up in real projects. The tool descriptions have the details; read them when a step names a tool.
 
 ## Before anything: what the person will look at
 

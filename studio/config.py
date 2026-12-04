@@ -42,8 +42,15 @@ except (FileNotFoundError, tomllib.TOMLDecodeError):
     FILE_CONFIG = {}
 
 
+def _env(key: str) -> str:
+    """A process environment value, ignoring an unfilled extension placeholder such as ${user_config.x}, which a
+    host may pass through when an optional setting is left empty."""
+    value = os.environ.get(key, "")
+    return "" if value.startswith("${") and value.endswith("}") else value
+
+
 def setting(key: str, default: str = "") -> str:
-    return DOTENV.get(key) or os.environ.get(key) or str(FILE_CONFIG.get(key.lower(), default))
+    return DOTENV.get(key) or _env(key) or str(FILE_CONFIG.get(key.lower(), default))
 
 
 def path_setting(key: str, default: str) -> Path:
@@ -52,7 +59,7 @@ def path_setting(key: str, default: str) -> Path:
 
 TOKEN = setting("REPLICATE_API_TOKEN")
 TOKEN_SOURCE = ("extension settings" if FROM_EXTENSION else ".env file" if DOTENV.get("REPLICATE_API_TOKEN")
-                else "environment" if os.environ.get("REPLICATE_API_TOKEN") else "config.toml")
+                else "environment" if _env("REPLICATE_API_TOKEN") else "config.toml")
 # Provider keys a model may take directly ("bring your own key"); only ever read from .env files.
 BYOK = {k: v for k, v in DOTENV.items() if k.endswith("_API_KEY") and v}
 API = setting("REPLICATE_API_BASE", "https://api.replicate.com/v1")

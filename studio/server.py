@@ -52,6 +52,15 @@ async def lifespan(_server):
 mcp = FastMCP(
     "image-studio",
     instructions=(
+        "Start here. Before the first image-studio action in a conversation, call studio_info (free). If it shows "
+        "no Replicate token, the person is new to image-studio: read guide('setup') and follow it with them one step "
+        "at a time; it covers creating the accounts and where to paste the token. If the person says they are setting up "
+        "image-studio or continuing its setup, read guide('setup') too. When something fails, or they ask "
+        "about updates, read guide('check'). Before a round of image work in a project, read guide('workflows'). "
+        "Money: Replicate's API reports no balance, charges or free runs left, so never state what a run cost or why "
+        "a run was refused beyond what image-studio's results and messages say (each result carries a cost_note). "
+        "Models marked free_trial run a limited number of times on a new account without billing; offer those first "
+        "to someone who hasn't set up billing. "
         "Generates and edits images through Replicate with a choice of models (list_models). "
         "Works with no project for one-offs (saved to ~/Pictures/Claude/<date>/) or inside a project "
         "(list_projects), which adds its subjects, briefs, rules, rubric and guards. "
@@ -1507,6 +1516,46 @@ async def list_models(check: Annotated[bool, Field(description="Check every size
     return _text([m.summary() for m in models.load_models().values()])
 
 
+GUIDES_DIR = Path(__file__).resolve().parent / "guides"
+GUIDES = {
+    "setup": ("Set up image-studio", "Connect your Replicate account and set image-studio up for what you are making."),
+    "check": ("Check image-studio", "Check the token, every model, and whether a newer version exists."),
+    "workflows": ("Work through a round", "The order of work: generate, check at 100%, pick on a review page, finals."),
+}
+
+
+PROMPT_LEADS = {
+    "setup": "Help me set up image-studio. Follow this guide with me, one step at a time.",
+    "check": "Check that my image-studio is working and up to date, following this guide.",
+    "workflows": "Work with me on images using image-studio, following this guide.",
+}
+
+
+def guide_text(name: str) -> str:
+    if name not in GUIDES:
+        raise ValueError(f"No guide called {name}. Guides: {', '.join(GUIDES)}.")
+    return (GUIDES_DIR / f"{name}.md").read_text(encoding="utf-8")
+
+
+@mcp.tool()
+async def guide(name: Annotated[Literal["setup", "check", "workflows"], Field(
+        description="setup: a new person, or no Replicate token. check: something fails, or questions about updates. "
+                    "workflows: the order of work in a round of images.")]) -> str:
+    """The step-by-step guide for setting up image-studio, checking it, or running a round of image work. Read it
+    and follow it with the person."""
+    return guide_text(name)
+
+
+def _register_prompt(name: str, title: str, description: str) -> None:
+    @mcp.prompt(name=name, title=title, description=description)
+    def _prompt() -> str:
+        return f"{PROMPT_LEADS[name]}\n\n{guide_text(name)}"
+
+
+for _name, (_title, _description) in GUIDES.items():
+    _register_prompt(_name, _title, _description)
+
+
 def version() -> str:
     """image-studio's version, from pyproject.toml (the single source; the extension manifest must match it)."""
     import tomllib
@@ -1526,15 +1575,18 @@ async def studio_info() -> str:
             "spend_note": ("image-studio's own estimate from published prices; models without a price and free runs "
                            "are not counted. Replicate's API reports no balance or charges: the real figures are at "
                            f"{models.BILLING_PAGE}"),
-            "free_trial_models": models.free_trial_models()}
+            "free_trial_models": {k: m.label for k, m in models.load_models().items() if m.free_trial}}
     if not TOKEN:
-        info["replicate"] = "no token set: add it in Claude desktop under Settings, then Plugins, then image-studio"
+        info["replicate"] = ("no token set: if the person has no Replicate account yet, read guide('setup'), which "
+                             "walks them through it; the token goes in Claude desktop under Settings, then Plugins, "
+                             "then image-studio")
         return _text(info)
     try:
         async with httpx.AsyncClient(timeout=20) as c:
             r = await c.get(f"{API}/account", headers=headers())
         if r.status_code == 401:
-            info["replicate"] = "Replicate rejected the token (401): replace it in the extension's settings"
+            info["replicate"] = ("Replicate rejected the token (401): paste it again in Claude desktop under Settings, "
+                                 "then Plugins, then image-studio")
         elif r.status_code >= 400:
             info["replicate"] = f"Replicate answered with an error ({r.status_code}): {r.text[:200]}"
         else:

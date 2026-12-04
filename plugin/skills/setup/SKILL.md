@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Get someone started with image-studio, the Claude desktop extension for making and editing images through Replicate. Use when they want to install image-studio, connect their Replicate account, or set it up for what they are making (one-off images, a pet or product across many images, a printed calendar or cards, game or app art), or when the image-studio tools are missing.
+description: Get someone started with image-studio, the Claude desktop extension for making and editing images through Replicate. Use when they want to install image-studio, connect or create their Replicate account, or set it up for what they are making (one-off images, a pet or product across many images, a printed calendar or cards, game or app art), or when the image-studio tools are missing or have no Replicate token.
 ---
 
 # Getting started with image-studio
@@ -13,29 +13,38 @@ Tools need file paths, which most people don't know how to find. To get them: in
 
 Look for image-studio's tools (`studio_info`, `generate`, `list_models`). If they are there, go to step 2.
 
-If not, walk them through installing the extension. It runs on a Mac with the Claude desktop app.
+If not, walk them through installing it. It needs a Mac with the Claude desktop app.
 
-1. Accounts. Assume they have neither a GitHub nor a Replicate account.
-   - Replicate signs people in with GitHub, so they need a GitHub account first. They can create one at github.com, and GitHub lets them sign up with their Google account.
-   - Then sign in at replicate.com with GitHub. That creates the Replicate account.
-   - Open replicate.com/account/api-tokens. A new account already has a token there, starting with `r8_`; copy it. There's no need to create another.
-   - No card is needed to start. Some models are free to try on a new account (step 2 lists them). Other models, such as GPT Image 2.5 Sunburst, need billing set up at replicate.com/account/billing first.
-2. Download the newest `image-studio-<version>.mcpb` from https://github.com/ijpatter1/image-studio/releases/latest.
-3. Double-click the file. Claude desktop shows an install screen.
-4. On that screen: paste the token, keep or change the image folder, and set a daily spending limit. The default is 25 US dollars.
-5. Install, check that image-studio is turned on under Settings, then Plugins, and start a new chat. The tools appear in new chats.
+1. Download it: https://github.com/ijpatter1/image-studio/releases/latest/download/image-studio.mcpb
+2. Double-click the downloaded file. Claude desktop shows an install screen.
+3. On that screen they can leave the Replicate token empty for now; step 2 below sorts it out. Keep or change the image folder, and keep the daily spending limit (25 US dollars) unless they want a lower one. Then Install.
+4. Check that image-studio is turned on under Settings, then Plugins, and start a new chat. The tools appear in new chats.
 
 If it was installed but the tools are missing: open Settings, then Plugins, check that image-studio is turned on, and start a new chat.
 
-## 2. Check it works
+## 2. Connect Replicate
 
 Call `studio_info`. It costs nothing.
 
-- `replicate` says ok: tell them which Replicate account it's connected to and where their images will be saved.
-- Token rejected or missing: Settings, then Plugins, then image-studio, paste the token again, then a new chat.
+If `replicate` says ok: tell them which Replicate account it's connected to and where their images will be saved, then go to "Their models" below.
+
+If it says there's no token, they need a Replicate account and its token. Ask first whether they already have a Replicate account; if they do, skip to step 3. Otherwise assume they have neither a GitHub nor a Replicate account, and take one step at a time:
+
+1. Replicate signs people in with GitHub, so they need a GitHub account first. They can create one at github.com, and GitHub lets them sign up with their Google account. GitHub may email a code to confirm the address.
+2. Sign in at replicate.com with GitHub. GitHub shows a screen asking to authorize Replicate; they accept it. That creates the Replicate account.
+3. Open replicate.com/account/api-tokens. A new account already has a token there, starting with `r8_`; copy it. There's no need to create another.
+4. In Claude desktop: Settings, then Plugins, then image-studio. Paste the token into the Replicate token field and save.
+5. Call `studio_info` again in this chat. If it now says ok, carry on here. If it still says no token, ask them to start a new chat and type "continue setting up image-studio" (or pick Set up image-studio from the + menu), then check again there and carry on from "Their models" below. If it still says no token in the new chat, quit Claude desktop completely (Claude menu, then Quit), reopen it, and check again.
+
+No card is needed to start: some models are free to try on a new account. Other models, such as GPT Image 2.5 Sunburst, need billing set up at replicate.com/account/billing first.
+
+Other answers from `studio_info`:
+- Token rejected: paste it again in the same place (step 4), then a new chat.
 - Can't reach Replicate: check the Mac is online, then try again.
 
-Then tell them in one or two sentences which models they have, using the labels, not the keys. Say which are free to try on a new account: `studio_info` lists them under `free_trial_models`, and `list_models` marks each with `free_trial`. If they haven't set up billing on Replicate, only those will run.
+### Their models
+
+Tell them in one or two sentences which models they have, using the labels (from `studio_info` and `list_models`), not the keys. Say which are free to try on a new account: `studio_info` lists them under `free_trial_models`, and `list_models` marks each with `free_trial`. If they haven't set up billing on Replicate, only those will run.
 
 ## 3. Ask what they are making
 
@@ -57,7 +66,7 @@ A recurring subject (a pet, a product, a person):
 2. `create_subject` with a simple name and kind. For a person, the kind must say they have consented, and only use photos of people who agreed to this. Set `default_license` to "own photo" if the photos are theirs.
 3. `import_images` with those photos and `subject` set.
 4. Look at the photos and write the identity description from what they show, not from what the person tells you about them. Save it with `write_text`, with `file: "identity"` and the subject named.
-5. Check the description with them: `review_page(check=["subject:<name>"])` builds a page that puts it beside the photos. Publish that page as an Artifact, as the workflows skill describes, and read their answer back. Fix the description if they say it's wrong. When they approve it, record that with `set_subject_info` and `identity_verified` set to their name and today's date.
+5. Check the description with them: `review_page(check=["subject:<name>"])` builds a page that puts it beside the photos. Publish that page as an Artifact, as the workflows guide describes (`guide('workflows')`), and read their answer back. Fix the description if they say it's wrong. When they approve it, record that with `set_subject_info` and `identity_verified` set to their name and today's date.
 
 Something printed:
 1. Ask for the finished size, the bleed (the extra edge the printer trims off, often 0.125 inch on each side) and the resolution (the printer's dots per inch, usually 300). Their printer gives these.
@@ -109,4 +118,4 @@ Replicate's API doesn't report a balance, what a run cost, or how many free runs
 
 ## 6. Hand over
 
-From here, the workflows skill has the order of work: a round of images, checking them, picking on a review page, then finals. Offer to start their first round. Tell them that if something stops working later, they can ask Claude to check image-studio. That runs the check skill.
+From here, the workflows guide (`guide('workflows')`) has the order of work: a round of images, checking them, picking on a review page, then finals. Offer to start their first round. Tell them that if something stops working later, they can ask Claude to check image-studio. That runs the check guide (`guide('check')`).

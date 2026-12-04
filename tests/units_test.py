@@ -766,5 +766,21 @@ check("May have been free" in models.cost_note(ms["flux-dev"], None)
       and "unknown" in models.cost_note(ms["sunburst"], None), "cost notes say what an estimate means")
 check(ms["topaz"].summary()["free_trial"] and ms["flux-dev"].summary()["free_trial"], "list_models marks free models")
 
+# ---------------------------------------------------------------- unfilled extension settings
+import subprocess as _sp  # noqa: E402
+_r2 = _sp.run([sys.executable, "-c", "from studio import config; print(repr(config.TOKEN))"],
+              cwd=str(Path(__file__).resolve().parent.parent), capture_output=True, text=True,
+              env={**os.environ, "IMAGE_STUDIO_EXTENSION": "1", "REPLICATE_API_TOKEN": "${user_config.replicate_api_token}"})
+check(_r2.stdout.strip() == "''", f"an unfilled placeholder token counts as no token ({_r2.stdout.strip()} {_r2.stderr[-200:]})")
+
+# ---------------------------------------------------------------- guides
+_r = _sp.run([sys.executable, str(Path(__file__).resolve().parent.parent / "scripts" / "sync_guides.py"), "--check"],
+             capture_output=True, text=True)
+check(_r.returncode == 0, f"the plugin's skills match studio/guides ({_r.stdout.strip()})")
+from studio import server as _srv  # noqa: E402
+check("Start here" in (_srv.mcp.instructions or "") and "guide('setup')" in _srv.mcp.instructions,
+      "the server instructions tell Claude to start with studio_info and the setup guide")
+check(all(len(_srv.guide_text(n)) > 1000 for n in ("setup", "check", "workflows")), "every guide ships with the server")
+
 print("\nALL PASSED" if not failed else "\nSOME CHECKS FAILED")
 sys.exit(1 if failed else 0)
