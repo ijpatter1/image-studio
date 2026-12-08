@@ -289,7 +289,7 @@ check.failed = False
 
 
 def make_home() -> Path:
-    home = Path(tempfile.mkdtemp(prefix="studio-home-"))
+    home = Path(tempfile.mkdtemp(prefix="studio-home-")).resolve()  # macOS: /var is a link to /private/var
     pics = home / "photos"
     pics.mkdir()
     for name, color, size in [("rex-face.jpg", (150, 90, 60), (3000, 2000)), ("rex-body.jpg", (140, 80, 50), (3000, 2000)),

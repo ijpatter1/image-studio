@@ -368,7 +368,9 @@ huge = pics / "huge.svg"
 huge.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="30000" height="30000" viewBox="0 0 10 10">'
                 '<rect width="10" height="10" fill="#F7A6C6"/></svg>', encoding="utf-8")
 check(images.open_image(huge).size == (2048, 2048), "an SVG declaring 30000 px renders at 2048 without a full-size pass")
-check(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss < 2_000_000, "and memory stays bounded")
+# ru_maxrss is in bytes on macOS and in kilobytes on Linux; the bound is about 2 GB on both
+rss_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 if sys.platform == "darwin" else 1)
+check(rss_kb < 2_000_000, f"and memory stays bounded ({rss_kb / 1024:.0f} MB)")
 secret = HOME / ".secret"
 secret.mkdir()
 Image.new("RGB", (10, 10), (255, 0, 0)).save(secret / "key.png")
