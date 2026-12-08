@@ -117,6 +117,21 @@ resolution_field = "resolution"
 resolution_map = { "1k" = "1K", "2k" = "2K", "4k" = "4K" }
 fixed = { output_format = "png" }
 
+["nano-banana-3"]
+slug = "google/nano-banana-3"
+label = "Google Nano Banana 3: newest Nano Banana, references, up to 4K here (8K on the model)"
+notes = "Released 8 Dec 2026; written from its Replicate page and live schema, not measured yet. Follows Nano Banana 2.1. Quality is its thinking_level: high (the model's default) or minimal (faster, for drafts). The model also offers 8K and transparent_background (PNG with alpha, or a cut-out of a subject from an input image) through extra; 8K is not one of image-studio's 1k/2k/4k sizes, but a resolution of 8K set through extra is priced at $0.34 an image. The schema publishes no limit on input images; 14 is assumed from Nano Banana 2.1."
+images_field = "image_input"
+images_kind = "list"
+images_max = 14
+aspect_field = "aspect_ratio"
+resolution_field = "resolution"
+resolution_map = { "1k" = "1K", "2k" = "2K", "4k" = "4K" }
+quality_field = "thinking_level"
+quality_values = ["high", "minimal"]
+fixed = { output_format = "png" }
+price = { "1k" = 0.0336, "2k" = 0.0504, "4k" = 0.1134, "8k" = 0.3402 }   # per output image, Replicate model page 8 Dec 2026
+
 [nano-banana-pro]
 slug = "google/nano-banana-pro"
 label = "Google Nano Banana Pro: 14 references, up to 4K"

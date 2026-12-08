@@ -241,7 +241,9 @@ def estimate_cost(m: Model, runs: list[dict], resolution: str, n_inputs: int) ->
         return None
     if m.resolution_field and runs:
         sent = runs[0].get(m.resolution_field)
-        resolution = next((g for g, v in m.resolution_map.items() if v == sent), resolution)
+        # a size set through extra that the map lacks (Nano Banana 3's 8K) is priced by its own key, else the top price
+        resolution = next((g for g, v in m.resolution_map.items() if v == sent),
+                          str(sent).lower() if sent is not None else resolution)
     per = m.price.get(resolution) or max(m.price.values())
     n = images_requested(m, runs)
     return round(n * (per + m.price_per_input_image * n_inputs + m.price_per_input_megapixel * 4 * n_inputs), 3)

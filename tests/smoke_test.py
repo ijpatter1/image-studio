@@ -55,6 +55,13 @@ SCHEMAS = {
         "aspect_ratio": {"enum": ["1:1", "3:2", "2:3", "16:9", "9:16", "4:3", "3:4", "match_input_image"]},
         "resolution": {"enum": ["1K", "2K", "4K"]}, "output_format": {"enum": ["jpg", "png"]},
     },
+    "google/nano-banana-3": {
+        "prompt": {"type": "string"}, "image_input": {"type": "array"},
+        "aspect_ratio": {"enum": ["match_input_image", "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16",
+                                  "16:9", "21:9"]},
+        "resolution": {"enum": ["1K", "2K", "4K", "8K"]}, "output_format": {"enum": ["jpg", "png"]},
+        "thinking_level": {"enum": ["high", "minimal"]}, "transparent_background": {"type": "boolean"},
+    },
     "krea/krea-3": {
         "prompt": {"type": "string"}, "images": {"type": "array", "maxItems": 8},
         "aspect_ratio": {"enum": ["1:1", "16:9", "3:2", "auto"]}, "resolution": {"enum": ["1k", "2k"]},
@@ -84,7 +91,7 @@ SCHEMAS.update({
     },
 })
 UPSCALERS = {"topazlabs/image-upscale", "philz1337x/clarity-pro-upscaler"}
-SINGLE_OUTPUT = {"google/nano-banana-2.1", "krea/krea-3", "xai/grok-imagine-image-2"} | UPSCALERS
+SINGLE_OUTPUT = {"google/nano-banana-2.1", "google/nano-banana-3", "krea/krea-3", "xai/grok-imagine-image-2"} | UPSCALERS
 
 
 def auth_ok(req: Request) -> bool:
@@ -359,6 +366,7 @@ async def main():
         status = {m["model"]: m.get("check", "") for m in res}
         check(status["sunburst"] == "ok" and status["nano-banana-2.1"] == "ok" and status["krea-3"] == "ok",
               f"sunburst, nano-banana-2.1 and krea-3 entries match their schemas ({status['sunburst'][:200]})")
+        check(status["nano-banana-3"] == "ok", f"nano-banana-3 entry matches its schema ({status['nano-banana-3'][:200]})")
         check(status["flux-3-image"].startswith("problem") and "1 MP" in status["flux-3-image"],
               "a mismatched entry is reported with the allowed values")
 
