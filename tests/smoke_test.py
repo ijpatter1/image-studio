@@ -254,6 +254,10 @@ async def account(req: Request):
     return JSONResponse({"username": "tester"})
 
 
+async def latest_release(req: Request):  # stands in for GitHub's latest-release API
+    return JSONResponse({"tag_name": "v99.0.0", "body": "Adds a test model.", "html_url": "https://example.test/r"})
+
+
 app = Starlette(routes=[
     Route("/v1/files", files, methods=["POST"]),
     Route("/v1/models/{owner}/{name}/predictions", create, methods=["POST"]),
@@ -265,6 +269,7 @@ app = Starlette(routes=[
     Route("/stall/{name}", stall_file),
     Route("/badgzip/{name}", bad_gzip),
     Route("/v1/account", account),
+    Route("/releases/latest", latest_release),
 ])
 
 
@@ -309,6 +314,7 @@ def make_home() -> Path:
 def env(home: Path) -> dict:
     return {**os.environ, "HOME": str(home), "IMAGE_STUDIO_HOME": str(home / ".image-studio"),
             "IMAGE_STUDIO_IGNORE_DOTENV": "1", "REPLICATE_API_TOKEN": "r8_test", "REPLICATE_API_BASE": BASE,
+            "RELEASES_URL": BASE.removesuffix("/v1") + "/releases/latest",
             "POLL_SECONDS": "0.3", "RETRY_BASE": "0.1", "KEEP_AWAKE": "0", "CREATE_TIMEOUT": "1"}
 
 
@@ -361,6 +367,10 @@ async def main():
         want = tomllib.loads((CODE / "pyproject.toml").read_text())["project"]["version"]
         check(info["version"] == want and info["replicate"].startswith("ok"),
               f"studio_info reports the version and a working token ({info['version']}, {info['replicate'][:80]})")
+
+        up = info["update"]
+        check(up["status"] == "update available" and up["latest"] == "99.0.0" and "test model" in up["whats_new"]
+              and "image-studio.mcpb" in up["how_to_update"], f"studio_info says a newer release is out ({up})")
 
         res = text(await s.call_tool("list_models", {"check": True}))
         status = {m["model"]: m.get("check", "") for m in res}

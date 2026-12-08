@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from . import jobs, library, models, projects, prompts, review, store
 from .config import (API, CODE_ROOT, DAILY_MAX_COST, DAILY_MAX_IMAGES, DEFAULT_MODEL, DEFAULT_UPSCALER, DEFAULT_WAIT,
-                     LIBRARY_DIR, OUTPUT_DIR, STATE_DIR, TOKEN, TOKEN_SOURCE, UNPRICED_CONFIRM_ABOVE, user_path)
+                     LIBRARY_DIR, OUTPUT_DIR, RELEASES_URL, STATE_DIR, TOKEN, TOKEN_SOURCE, UNPRICED_CONFIRM_ABOVE, user_path)
 from . import images
 from .images import contact_sheet, crop, difference, image_size, preview
 from .replicate import headers
@@ -52,7 +52,8 @@ async def lifespan(_server):
 mcp = FastMCP(
     "image-studio",
     instructions=(
-        "Start here. Before the first image-studio action in a conversation, call studio_info (free). If it shows "
+        "Start here. Before the first image-studio action in a conversation, call studio_info (free). If its update "
+        "field says an update is available, tell the person in your reply, with what's new and how to update. If it shows "
         "no Replicate token, the person is new to image-studio: read guide('setup') and follow it with them one step "
         "at a time; it covers creating the accounts and where to paste the token. If the person says they are setting up "
         "image-studio or continuing its setup, read guide('setup') too. When something fails, or they ask "
@@ -1565,11 +1566,49 @@ def version() -> str:
         return "unknown"
 
 
+DOWNLOAD_URL = "https://github.com/ijpatter1/image-studio/releases/latest/download/image-studio.mcpb"
+_latest: dict = {}  # the latest release, looked up once per server start
+
+
+def _version_key(v: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+
+
+async def update_status(current: str) -> dict:
+    """Whether a newer release exists, from GitHub's latest-release API. Never raises: a lookup that fails
+    says so, and the server works the same either way."""
+    if "tag" not in _latest:
+        try:
+            async with httpx.AsyncClient(timeout=8, follow_redirects=True) as c:
+                r = await c.get(RELEASES_URL, headers={"Accept": "application/vnd.github+json",
+                                                        "User-Agent": "image-studio"})
+            r.raise_for_status()
+            d = r.json()
+            _latest.update(tag=str(d.get("tag_name") or ""), notes=str(d.get("body") or "")[:1500],
+                           page=str(d.get("html_url") or ""))
+        except (httpx.HTTPError, ValueError) as e:
+            return {"status": f"could not check for a newer version ({type(e).__name__}); the releases are at "
+                              "https://github.com/ijpatter1/image-studio/releases"}
+    latest = _latest["tag"].lstrip("v")
+    try:
+        newer = _version_key(latest) > _version_key(current)
+    except ValueError:
+        newer = False
+    if not newer:
+        return {"status": f"up to date ({current} is the latest release)", "latest": latest}
+    return {"status": "update available", "installed": current, "latest": latest, "whats_new": _latest["notes"],
+            "how_to_update": (f"Tell the person version {latest} is out and what it changes (whats_new). To update: "
+                              f"download {DOWNLOAD_URL}, double-click it (or right-click it, then Open With, then "
+                              "Claude), confirm the update in Claude desktop, paste the Replicate token again if it "
+                              "asks, then start a new chat.")}
+
+
 @mcp.tool()
 async def studio_info() -> str:
-    """image-studio's version, whether the Replicate token works (and the account it belongs to), and where
-    one-off images, the shared library and image-studio's own state are kept. Free: it bills nothing."""
-    info = {"version": version(), "one_offs": f"{OUTPUT_DIR}/<date>/", "library": str(LIBRARY_DIR),
+    """image-studio's version and whether a newer one is out (`update`), whether the Replicate token works (and
+    the account it belongs to), and where one-off images, the shared library and image-studio's own state are
+    kept. Free: it bills nothing. When `update` says an update is available, tell the person."""
+    info = {"version": version(), "update": await update_status(version()), "one_offs": f"{OUTPUT_DIR}/<date>/", "library": str(LIBRARY_DIR),
             "state": str(STATE_DIR), "daily_limits": {"images": DAILY_MAX_IMAGES, "cost_usd": DAILY_MAX_COST},
             "spend_today": store.spend_today(), "token_from": TOKEN_SOURCE if TOKEN else None,
             "spend_note": ("image-studio's own estimate from published prices; models without a price and free runs "

@@ -27,11 +27,11 @@ Report in plain words:
 
 ## 3. Is there a newer version?
 
-Fetch https://api.github.com/repos/ijpatter1/image-studio/releases/latest and compare its `tag_name` (for example `v0.2.0`) with the installed `version`.
+`studio_info` already looked: its `update` field says whether a newer release exists. Always report it, even when it's up to date.
 
-- Same version: say they are up to date.
-- Newer: say what changed, in a few lines taken from the release notes (`body`), and especially whether it fixes a model from step 2. Then give the update steps: download the newest file from https://github.com/ijpatter1/image-studio/releases/latest/download/image-studio.mcpb, double-click it, and confirm the update in Claude desktop. If it asks for the token again, paste it again. Then start a new chat and run this check again.
-- If the page can't be fetched, give them https://github.com/ijpatter1/image-studio/releases to look at themselves.
+- Up to date: say so, with the version.
+- Update available: say what changed, in a few lines from `whats_new`, and especially whether it fixes a model from step 2. Then give the steps in `how_to_update`: download the newest file from https://github.com/ijpatter1/image-studio/releases/latest/download/image-studio.mcpb, double-click it (if nothing happens in Claude desktop, right-click it, then Open With, then Claude), and confirm the update. If it asks for the token again, paste it again. Then start a new chat and run this check again.
+- Could not check: give them https://github.com/ijpatter1/image-studio/releases to look at themselves.
 
 If a model works in the check but a run is refused, the refusal message says why. 402 means the account has no billing or credit for that model; the free models in `free_trial_models` still work. 410 means Replicate retired the model, and a newer release removes it. Pass the message on; don't add a cause of your own.
 

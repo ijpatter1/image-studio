@@ -63,6 +63,8 @@ TOKEN_SOURCE = ("extension settings" if FROM_EXTENSION else ".env file" if DOTEN
 # Provider keys a model may take directly ("bring your own key"); only ever read from .env files.
 BYOK = {k: v for k, v in DOTENV.items() if k.endswith("_API_KEY") and v}
 API = setting("REPLICATE_API_BASE", "https://api.replicate.com/v1")
+# where studio_info looks for a newer release (GitHub's latest-release API; a fake server in the tests)
+RELEASES_URL = setting("RELEASES_URL", "https://api.github.com/repos/ijpatter1/image-studio/releases/latest")
 OUTPUT_DIR = path_setting("OUTPUT_DIR", "~/Pictures/Claude")          # one-offs land in <OUTPUT_DIR>/<date>/
 LIBRARY_DIR = path_setting("LIBRARY_DIR", "~/Pictures/Claude/library")  # shared subjects and references
 DEFAULT_MODEL = setting("DEFAULT_MODEL", "sunburst")
