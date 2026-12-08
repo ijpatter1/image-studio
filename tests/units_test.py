@@ -269,6 +269,23 @@ check(runs[0]["resolution"] == "8K" and runs[0]["thinking_level"] == "minimal"
 runs, _ = models.build_inputs(nb3, "x", 0, "1:1", "2k", None, 1, None, None)
 check(models.estimate_cost(nb3, runs, "2k", 0) == 0.05, "nano-banana-3 at 2k is priced per image")
 
+# the update check in studio_info: version comparison, and a lookup that fails never raises
+import asyncio  # noqa: E402
+from studio import server  # noqa: E402
+check(server._version_key("v0.10.0") > server._version_key("0.9.3") and server._version_key("0.2.0") == (0, 2, 0),
+      "release versions compare as numbers")
+server._latest.clear()
+_saved_url = server.RELEASES_URL
+server.RELEASES_URL = "http://127.0.0.1:9/releases/latest"  # nothing listens on port 9
+try:
+    st = asyncio.run(server.update_status("0.2.0"))
+    check(st["status"].startswith("could not check"), "an unreachable release page is reported, not raised")
+    server._latest.update(tag="v0.2.0", notes="", page="")
+    check(asyncio.run(server.update_status("0.2.0"))["status"].startswith("up to date"), "the same version is up to date")
+finally:
+    server.RELEASES_URL = _saved_url
+    server._latest.clear()
+
 # ---------------------------------------------------------------- more path and template safety
 
 (HOME / "Library/Messages").mkdir(parents=True)
