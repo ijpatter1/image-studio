@@ -261,6 +261,14 @@ try:
 finally:
     models.MODELS_FILE = orig
 
+# a resolution set through extra that the entry does not map (Nano Banana 3's 8K) is priced by its own key
+nb3 = models.load_models()["nano-banana-3"]
+runs, _ = models.build_inputs(nb3, "x", 0, "1:1", "4k", "minimal", 1, None, {"resolution": "8K"})
+check(runs[0]["resolution"] == "8K" and runs[0]["thinking_level"] == "minimal"
+      and models.estimate_cost(nb3, runs, "4k", 0) == 0.34, "8K through extra is priced at the 8K price")
+runs, _ = models.build_inputs(nb3, "x", 0, "1:1", "2k", None, 1, None, None)
+check(models.estimate_cost(nb3, runs, "2k", 0) == 0.05, "nano-banana-3 at 2k is priced per image")
+
 # ---------------------------------------------------------------- more path and template safety
 
 (HOME / "Library/Messages").mkdir(parents=True)
