@@ -35,9 +35,10 @@ def doc_id(item_id: str) -> str:
 
 
 def _image_file(path: Path, out: Path, side: int, exact: bool = False) -> str:
-    """Write a preview next to the page: JPEG for photos and paintings, PNG enlarged with hard edges for pixel art.
-    exact: a 100% crop, written as PNG pixel for pixel so fine detail can be compared. Returns "pixel", "photo"
-    or "crop"."""
+    """Write a preview next to the page: JPEG for photos and paintings, PNG enlarged with hard edges for pixel art,
+    PNG with its alpha for an image with a transparent background (shown on a checkerboard).
+    exact: a 100% crop, written as PNG pixel for pixel so fine detail can be compared. Returns "pixel", "photo",
+    "cutout" or "crop"."""
     if exact:
         open_rgb(path).save(out.with_suffix(".png"), "PNG")
         return "crop"
@@ -47,6 +48,10 @@ def _image_file(path: Path, out: Path, side: int, exact: bool = False) -> str:
     if is_pixel_art(im):
         fit(im.convert("RGBA"), 512).save(out.with_suffix(".png"), "PNG")
         return "pixel"
+    if im.mode == "RGBA" and im.getchannel("A").getextrema()[0] < 255:
+        im.thumbnail((side, side), PILImage.LANCZOS)
+        im.save(out.with_suffix(".png"), "PNG")
+        return "cutout"
     im = open_rgb(path)
     im.thumbnail((side, side), PILImage.LANCZOS)
     im.save(out.with_suffix(".jpg"), "JPEG", quality=84)
@@ -93,7 +98,7 @@ def build(folder: Path, title: str, subtitle: str, rows: list[str], cells: list[
     for c in cells:
         stem = folder / "img" / c["code"]
         kind = _image_file(Path(c["file"]), stem, side, bool(c.get("exact")))
-        name = f"img/{c['code']}.{'png' if kind in ('pixel', 'crop') else 'jpg'}"
+        name = f"img/{c['code']}.{'png' if kind in ('pixel', 'crop', 'cutout') else 'jpg'}"
         files[name] = str(folder / name)
         data.append({**{k: c.get(k) for k in ("row", "col", "code", "id", "caption", "meta", "review")},
                      "doc": doc_id(c["id"]), "src": name, "kind": kind})
@@ -152,6 +157,7 @@ h1 { font-size: 24px; font-weight: 600; margin: 0; text-wrap: balance; }
 .shot { background: var(--well); position: relative; aspect-ratio: 4 / 3; cursor: zoom-in; border: 0; padding: 0; width: 100%; display: block; }
 .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .shot img.pixel { image-rendering: pixelated; }
+img.cutout { background: repeating-conic-gradient(#c8cdd2 0 25%, #ffffff 0 50%) 0 0 / 16px 16px; }
 .info { padding: 10px 12px 12px; display: grid; gap: 8px; }
 .top { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .code { font: 600 15px/1 var(--mono); background: var(--fg); color: var(--surface); padding: 4px 7px; border-radius: 4px; }
@@ -232,7 +238,7 @@ function card(c) {
   const box = el("article", "cell"); box.setAttribute("aria-label", c.code);
   const shot = el("button", "shot"); shot.type = "button"; shot.title = "Open full size";
   const img = new Image(); img.src = c.src; img.alt = `${c.code}: ${c.caption || c.id}`; img.loading = "lazy";
-  if (c.kind === "pixel") img.className = "pixel";
+  if (c.kind === "pixel" || c.kind === "cutout") img.className = c.kind;
   shot.append(img); shot.onclick = () => openBig(c);
   box.append(shot);
   if (D.sizes.length) {
@@ -273,7 +279,7 @@ function card(c) {
 
 function openBig(c) {
   const d = document.getElementById("viewer"), b = document.getElementById("big");
-  b.src = c.src; b.className = c.kind === "pixel" ? "pixel" : ""; b.alt = c.code;
+  b.src = c.src; b.className = c.kind === "pixel" || c.kind === "cutout" ? c.kind : ""; b.alt = c.code;
   document.getElementById("bigcap").textContent = `${c.code} · ${c.caption || c.id}`;
   d.showModal(); d.onclick = () => d.close();
 }

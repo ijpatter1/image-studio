@@ -18,6 +18,9 @@
 #   count_field       field for several images in one prediction (count_max); without it the server
 #                     runs one prediction per image
 #   seed_field        field for a seed, if the model has one
+#   transparent_field, transparent_value
+#                     input that asks for a transparent background, and the value meaning transparent (default
+#                     true); with it, generate and edit take transparent=true and inputs keep their alpha
 #   aspect_values     model words passed through as the aspect (e.g. "auto", "match_input_image")
 #   input_min_side, input_max_mp
 #                     published limits on each input image (short side in px, megapixels); inputs are
@@ -44,6 +47,8 @@ aspect_values = ["auto"]
 byok_field = "openai_api_key"
 byok_setting = "OPENAI_API_KEY"
 fixed = { output_format = "png" }
+transparent_field = "background"   # schema: auto, transparent or opaque
+transparent_value = "transparent"
 [sunburst.size_table]
 "1:1/1k" = "1024x1024"
 "1:1/2k" = "2048x2048"
@@ -72,6 +77,8 @@ aspect_values = ["auto"]
 byok_field = "openai_api_key"
 byok_setting = "OPENAI_API_KEY"
 fixed = { output_format = "png" }
+transparent_field = "background"   # schema: auto, transparent or opaque
+transparent_value = "transparent"
 [flare.size_table]
 "1:1/1k" = "1024x1024"
 "1:1/2k" = "2048x2048"
@@ -120,7 +127,7 @@ fixed = { output_format = "png" }
 ["nano-banana-3"]
 slug = "google/nano-banana-3"
 label = "Google Nano Banana 3: newest Nano Banana, references, up to 4K here (8K on the model)"
-notes = "Released 8 Dec 2026; written from its Replicate page and live schema, not measured yet. Follows Nano Banana 2.1. Quality is its thinking_level: high (the model's default) or minimal (faster, for drafts). The model also offers 8K and transparent_background (PNG with alpha, or a cut-out of a subject from an input image) through extra; 8K is not one of image-studio's 1k/2k/4k sizes, but a resolution of 8K set through extra is priced at $0.34 an image. The schema publishes no limit on input images; 14 is assumed from Nano Banana 2.1."
+notes = "Released 8 Dec 2026; written from its Replicate page and live schema, not measured yet. Follows Nano Banana 2.1. Quality is its thinking_level: high (the model's default) or minimal (faster, for drafts). Transparent backgrounds (PNG with alpha, or a subject cut out of an input photo) through transparent=true. The model also offers 8K through extra; 8K is not one of image-studio's 1k/2k/4k sizes, but a resolution of 8K set through extra is priced at $0.34 an image. The schema publishes no limit on input images; 14 is assumed from Nano Banana 2.1."
 images_field = "image_input"
 images_kind = "list"
 images_max = 14
@@ -129,6 +136,7 @@ resolution_field = "resolution"
 resolution_map = { "1k" = "1K", "2k" = "2K", "4k" = "4K" }
 quality_field = "thinking_level"
 quality_values = ["high", "minimal"]
+transparent_field = "transparent_background"
 fixed = { output_format = "png" }
 price = { "1k" = 0.0336, "2k" = 0.0504, "4k" = 0.1134, "8k" = 0.3402 }   # per output image, Replicate model page 8 Dec 2026
 
