@@ -302,7 +302,7 @@ async def _launch(t0: float, p, m, inputs: list[tuple[str, library.Ref]], reques
                   resolution: str, quality: str | None, count: int, seed: int | None, extra: dict | None,
                   slot: str | None, label: str | None, parent: library.Ref | None, confirm: bool,
                   wait_seconds: float, warnings: list[str], repeat: bool = False,
-                  describe: bool | list[str] = True) -> list:
+                  describe: bool | list[str] = True, transparent: bool = False) -> list:
     inputs = prompts.order_inputs(inputs)
     pending: list[tuple] = []  # reminders count as given only if this call starts a job
     if p.root:
@@ -329,14 +329,15 @@ async def _launch(t0: float, p, m, inputs: list[tuple[str, library.Ref]], reques
                              f"or confirm=true to accept it, or choose an aspect {m.key} has at {asked}: "
                              f"{', '.join(m.aspects(asked))}.")
         warnings.append(fitted)
-    runs, notes = models.build_inputs(m, prompt, len(inputs), aspect, resolution, quality, count, seed, extra)
+    runs, notes = models.build_inputs(m, prompt, len(inputs), aspect, resolution, quality, count, seed, extra,
+                                      transparent)
     warnings += notes
     cost = await asyncio.to_thread(_check_spend, p, m, runs, resolution, len(inputs), confirm)
     folder = p.slot_folder(slot)
     scope = folder.name if p.root else "img"
     kind = "edit" if editing else "gen"
     spec = {"model": m, "runs": runs, "inputs": inputs, "folder": folder, "scope": scope, "kind": kind,
-            "background": p.background(),
+            "background": None if transparent else p.background(),  # transparent work keeps its inputs' alpha
             "record": {"project": p.name, "project_root": str(p.root) if p.root else None,
                        "slot": folder.name if p.root else None, "kind": kind, "label": label, "request": request,
                        "prompt": prompt, "subjects": names, "described": prompts.described(names, describe),
@@ -344,7 +345,7 @@ async def _launch(t0: float, p, m, inputs: list[tuple[str, library.Ref]], reques
                        "parent": parent.id if parent else None, "parent_file": str(parent.path) if parent else None,
                        "estimated_cost": cost, "cost_note": models.cost_note(m, cost),
                        "settings": {"model": m.key, "aspect": aspect, "resolution": resolution, "quality": quality,
-                                    "count": count, "seed": seed}}}
+                                    "count": count, "seed": seed, "transparent": transparent}}}
     job_id = await asyncio.to_thread(jobs.new_job, spec, repeat)
     for key in pending:  # only reminders that went out with a job that started count as given
         _WARNED[key] = time.time()
@@ -437,6 +438,8 @@ async def generate(
     describe_subjects: Annotated[bool | list[str], Field(description="Add the written description of each subject "
                   "the image is about. false leaves every description out, so the photos alone carry the likeness (for "
                   "example with pose photos shot the same day); a list of subject names keeps only those.")] = True,
+    transparent: Annotated[bool, Field(description="A transparent background (PNG with alpha), or a subject cut out of an "
+                  "input photo. Only models with transparent in list_models; inputs keep their own transparency.")] = False,
     extra: Annotated[dict | None, Field(description="Model-specific inputs passed through as is (checked against the model's schema).")] = None,
     confirm: Annotated[bool, Field(description="Go ahead past a count, cost, daily or size guard.")] = False,
     repeat: Annotated[bool, Field(description="Run it even though an identical request is still running or may exist "
@@ -459,7 +462,7 @@ async def generate(
     p, subj, m, ins, warns = await asyncio.to_thread(prepare)
     return await _launch(t0, p, m, ins, request, subj, list(subjects), False, use_briefs, placeholders, aspect,
                          resolution, quality, count, seed, extra, slot, label, None, confirm, wait_seconds, warns, repeat,
-                         describe_subjects)
+                         describe_subjects, transparent)
 
 
 def _legacy_aspect_resolution(m, rec: dict) -> tuple[str, str]:
@@ -494,6 +497,8 @@ async def edit(
     aspect: Annotated[Aspect | Literal["same"], Field(description="'same' keeps the source's aspect.")] = "same",
     resolution: Annotated[Resolution | Literal["same"], Field(description="'same' keeps the source's resolution.")] = "same",
     quality: str | None = None,
+    transparent: Annotated[bool | None, Field(description="A transparent background (PNG with alpha), as in generate. "
+                  "Omit to keep the source's setting.")] = None,
     count: Annotated[int, Field(ge=1, le=10)] = 1,
     label: str | None = None,
     confirm: Annotated[bool, Field(description="Go ahead past the edit-depth, count, cost, daily or size guard.")] = False,
@@ -548,16 +553,21 @@ async def edit(
         a = a if aspect == "same" else aspect
         r = r if resolution == "same" else resolution
         q = quality or (settings.get("quality") if settings.get("model") == m.key else None)
+        t = transparent
+        if t is None:
+            t = bool(settings.get("transparent")) and bool(m.transparent_field)
+            if settings.get("transparent") and not t:
+                warns.append(f"{source} has a transparent background, but {m.key} cannot make one; this edit is opaque.")
         src.shows = (list(source_shows) if source_shows is not None
                      else [s for s in rec.get("subjects", []) if s in subj] or list(src.shows))
         extra_ins, w2 = _inputs_from(p, subj, inputs, None)
-        return p, subj, m, src, [("source", src)] + extra_ins, warns + w2, a, r, q, rec
+        return p, subj, m, src, [("source", src)] + extra_ins, warns + w2, a, r, q, t, rec
 
-    p, subj, m, src, ins, warns, a, r, q, rec = await asyncio.to_thread(prepare)
+    p, subj, m, src, ins, warns, a, r, q, t, rec = await asyncio.to_thread(prepare)
     extra_subj = [] if source_shows == [] else list(rec.get("subjects") or [])
     return await _launch(t0, p, m, ins, instructions, subj, extra_subj, True, True, False, a,
                          r, q, count, None, None, slot or rec.get("slot"), label, src, confirm, wait_seconds, warns, repeat,
-                         describe_subjects)
+                         describe_subjects, t)
 
 
 def _inherited_review(rec: dict) -> dict | None:

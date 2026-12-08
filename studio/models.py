@@ -38,6 +38,8 @@ class Model:
     count_field: str = ""
     count_max: int = 1
     seed_field: str = ""
+    transparent_field: str = ""  # input that asks for a transparent background (PNG with alpha)
+    transparent_value: object = True  # the value that input takes for transparent (true, "transparent"...)
     input_min_side: int = 0      # published minimum short side for input images; smaller inputs are enlarged
     input_max_mp: float = 0.0    # published maximum megapixels per input image; larger inputs are reduced
     images_inline: bool = False  # send images as data URLs (the model rejects Replicate file URLs, which lack an extension)
@@ -112,6 +114,7 @@ class Model:
             "quality": self.quality_values or None,
             "several_per_prediction": bool(self.count_field),
             "seed": bool(self.seed_field),
+            "transparent": bool(self.transparent_field),
             "known_price_per_image": self.price or None,
             "measured": self.notes or None,
             "free_trial": FREE_TRIAL_NOTE if self.free_trial else None,
@@ -165,7 +168,8 @@ def get_model(key: str | None, default: str) -> Model:
 
 
 def build_inputs(m: Model, prompt: str, n_images: int, aspect: str, resolution: str,
-                 quality: str | None, count: int, seed: int | None, extra: dict | None) -> tuple[list[dict], list[str]]:
+                 quality: str | None, count: int, seed: int | None, extra: dict | None,
+                 transparent: bool = False) -> tuple[list[dict], list[str]]:
     """One input dict per prediction (models without a count field get one prediction per image), plus notes.
     Image URLs are added later, after upload."""
     if m.is_upscaler:
@@ -205,6 +209,12 @@ def build_inputs(m: Model, prompt: str, n_images: int, aspect: str, resolution: 
             base[m.seed_field] = seed
         else:
             notes.append(f"{m.key} has no seed; results cannot be reproduced exactly.")
+    if transparent:
+        if not m.transparent_field:
+            able = [k for k, x in load_models().items() if x.transparent_field]
+            raise ValueError(f"{m.key} cannot make a transparent background. Models that can: "
+                             f"{', '.join(able) or 'none'}.")
+        base[m.transparent_field] = m.transparent_value
     if extra:
         if not m.count_field:
             sneaky = [k for k in extra if k in COUNT_KEYS]
@@ -501,7 +511,7 @@ def check_against_schema(m: Model, model_input: dict, schema: dict) -> None:
 
 
 def check_entry(m: Model, schema: dict) -> list[str]:
-    """Probe every size, resolution and quality an entry maps to against the live schema."""
+    """Probe every size, resolution, quality and transparency an entry maps to against the live schema."""
     problems: list[str] = []
     raw = tomllib.loads(MODELS_FILE.read_text(encoding="utf-8")).get(m.key, {})
     ignored = sorted(set(raw) - KNOWN_FIELDS)
@@ -511,16 +521,19 @@ def check_entry(m: Model, schema: dict) -> list[str]:
         return problems + [f"kind must be image or upscale, not {m.kind!r}"]
     if m.is_upscaler:
         return list(dict.fromkeys(problems + _check_upscaler(m, schema)))
-    probes: list[tuple[str, str, str | None]] = []
+    probes: list[tuple[str, str, str | None, bool]] = []
     if m.size_table:
-        probes += [(k.split("/")[0], k.split("/")[1], None) for k in m.size_table]
-        probes += [(a, m.resolutions()[0], None) for a in m.aspect_values]
+        probes += [(k.split("/")[0], k.split("/")[1], None, False) for k in m.size_table]
+        probes += [(a, m.resolutions()[0], None, False) for a in m.aspect_values]
     else:
-        probes += [("1:1", r, None) for r in m.resolutions()]
-    probes += [(probes[0][0], probes[0][1], q) for q in m.quality_values]
-    for aspect, res, quality in probes:
+        probes += [("1:1", r, None, False) for r in m.resolutions()]
+    probes += [(probes[0][0], probes[0][1], q, False) for q in m.quality_values]
+    if m.transparent_field:
+        probes.append((probes[0][0], probes[0][1], None, True))
+    for aspect, res, quality, transparent in probes:
         try:
-            runs, _ = build_inputs(m, "check", 1 if m.images_max else 0, aspect, res, quality, 1, None, None)
+            runs, _ = build_inputs(m, "check", 1 if m.images_max else 0, aspect, res, quality, 1, None, None,
+                                   transparent)
             probe = dict(runs[0])
             if m.images_max:
                 probe[m.images_field] = ["https://replicate.delivery/x.png"] if m.images_kind == "list" else "https://replicate.delivery/x.png"

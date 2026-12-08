@@ -48,7 +48,7 @@ SCHEMAS = {
         "quality": {"enum": ["low", "medium", "high", "xhigh", "max", "auto"], "nullable": True},
         "number_of_images": {"type": "integer", "minimum": 1, "maximum": 10},
         "output_format": {"enum": ["webp", "png", "jpeg"]},
-        "openai_api_key": {"type": "string"},
+        "openai_api_key": {"type": "string"}, "background": {"enum": ["auto", "transparent", "opaque"]},
     },
     "google/nano-banana-2.1": {
         "prompt": {"type": "string"}, "image_input": {"type": "array", "maxItems": 14},
@@ -158,6 +158,7 @@ async def create(req: Request):
                        "aborted": "ABORTED" in prompt, "stuck": "STUCK" in prompt and inp.get("seed") == 7,
                        "stall": "STALLDL" in prompt and inp.get("seed") == 7, "gzip": "BADGZIP" in prompt,
                        "prompt": prompt,
+                       "transparent": inp.get("transparent_background") is True or inp.get("background") == "transparent",
                        "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     S["polls"][pid] = 0
     if "LOSTRESPONSE" in prompt:
@@ -231,6 +232,12 @@ async def out_file(req: Request):
     if p.get("subject"):  # a figure on a plain background, for the pixel-art tests
         im = PILImage.new("RGB", (p["w"], p["h"]), (255, 255, 255))
         im.paste((247, 166, 198), (p["w"] // 4, p["h"] // 3, 3 * p["w"] // 4, 2 * p["h"] // 3))
+        b = io.BytesIO()
+        im.save(b, "PNG")
+        return Response(b.getvalue(), media_type="image/png")
+    if p.get("transparent"):  # a figure on a transparent background
+        im = PILImage.new("RGBA", (p["w"], p["h"]), (0, 0, 0, 0))
+        im.paste((247, 166, 198, 255), (p["w"] // 4, p["h"] // 4, 3 * p["w"] // 4, 3 * p["w"] // 4))
         b = io.BytesIO()
         im.save(b, "PNG")
         return Response(b.getvalue(), media_type="image/png")
@@ -614,6 +621,33 @@ async def main():
         check(not res.isError and b["slug"] == "google/nano-banana-2.1" and b["input"]["resolution"] == "2K"
               and len(b["input"]["image_input"]) == 2, "nano-banana mapping: image_input, 2K")
         nano = text(res)["outputs"][0]["id"]
+
+        # transparent backgrounds: each model's own input from models.toml, alpha kept on the way out and back in
+        res = await s.call_tool("generate", {"request": "A sticker of a pink square.", "model": "nano-banana-3",
+                                             "transparent": True})
+        b = S["bodies"][-1]["input"]
+        cut = text(res)["outputs"][0] if not res.isError else {}
+        check(not res.isError and b.get("transparent_background") is True
+              and PILImage.open(cut["file"]).getchannel("A").getextrema()[0] == 0,
+              "transparent=true sends nano-banana-3's transparent_background and keeps the alpha")
+        res = await s.call_tool("generate", {"request": "A sticker.", "model": "sunburst", "transparent": True})
+        check(not res.isError and S["bodies"][-1]["input"].get("background") == "transparent",
+              "the same option sends sunburst's background=transparent")
+        res = await s.call_tool("generate", {"request": "A sticker.", "model": "krea-3", "transparent": True})
+        check(res.isError and "cannot make a transparent" in err(res) and "nano-banana-3" in err(res)
+              and "sunburst" in err(res), "a model without transparency is refused, naming the ones that have it")
+        before = len(S["uploads"])
+        res = await s.call_tool("edit", {"source": cut["id"], "instructions": "Make it blue."})
+        ups = S["uploads"][before:]
+        check(not res.isError and S["bodies"][-1]["input"].get("transparent_background") is True
+              and any(u["mode"] == "RGBA" for u in ups), f"an edit of a transparent image stays transparent ({ups})")
+        res = await s.call_tool("edit", {"source": cut["id"], "instructions": "Put it on grass.", "transparent": False})
+        check(not res.isError and "transparent_background" not in S["bodies"][-1]["input"],
+              "transparent=false on an edit makes it opaque")
+        rp = text(await s.call_tool("review_page", {"ids": [cut["id"], nano], "title": "Cut-outs"}))
+        page = Path(rp["page"]).read_text()
+        check(any(f.endswith(".png") for f in rp["files"]) and "cutout" in page,
+              "review_page shows a transparent image as PNG on a checkerboard")
 
         # krea: one image per prediction, seeds increment
         before = len(S["bodies"])
