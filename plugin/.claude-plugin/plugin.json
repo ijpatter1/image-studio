@@ -1,7 +1,7 @@
 {
   "name": "image-studio",
   "displayName": "image-studio",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Skills for image-studio, the Claude desktop extension for image generation and editing through Replicate: setup for your use case, the order of work in a round, and a health and update check.",
   "author": {
     "name": "Ian Patterson",

@@ -30,6 +30,12 @@
 #   fixed             values always sent (output format, fallbacks off)
 #   notes             measured behaviour (speed, real output sizes, C2PA, how much edits redraw)
 #   price             known price per output image by resolution, in US dollars (empty if unpublished)
+#   replaced_by, deprecated
+#                     a model superseded by a newer one: replaced_by is the key of the model to use instead, and
+#                     deprecated says why, dated and with a source. Deprecate only when the newer model is at least
+#                     as good in every way, price, speed, sizes, aspects, references and options included. A
+#                     deprecated model still runs when named, but list_models lists it last and marks it, and every
+#                     run on it carries a warning naming the replacement.
 
 [sunburst]
 slug = "openai/gpt-image-2.5-sunburst"
@@ -95,6 +101,8 @@ transparent_value = "transparent"
 slug = "openai/gpt-image-2"
 label = "OpenAI GPT Image 2"
 notes = "Measured 23 Oct 2026 at quality low: about 12 s; 3:2 gives 1536x1024. C2PA present. Edits redraw the whole image (blurred change about 14)."
+replaced_by = "flare"
+deprecated = "Checked 9 Dec 2026: GPT Image 2.5 Flare (Sep 2026) costs the same or less at every quality and size on OpenAI's published prices, was as fast or faster in our 23 Oct measurements, takes the same 16 references, and adds transparent backgrounds and the xhigh and max qualities. Replicate does not publish either price."
 images_field = "input_images"
 images_kind = "list"
 images_max = 16

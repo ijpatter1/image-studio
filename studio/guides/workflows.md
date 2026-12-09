@@ -27,7 +27,7 @@ Every round ends with the person choosing. The person judges the images; do not 
 3. The person's page, as above.
 4. `select_output(stage="concept")` for an approved direction, `stage="final"` for the deliverable.
 
-Choosing a model: `list_models` carries measured notes (speed, real sizes, how much an edit redraws). For a small change that must leave the rest alone, pick the model whose notes say it changes least.
+Choosing a model: `list_models` carries measured notes (speed, real sizes, how much an edit redraws). For a small change that must leave the rest alone, pick the model whose notes say it changes least. Never suggest a model marked `deprecated`; suggest its `replaced_by` instead, and run a deprecated model only when the person names it. Notes are dated: a newer model with no measurement yet is not worse, only unmeasured, so say so rather than choosing an older model for its notes alone.
 
 ## Finals: crop, then upscale once
 

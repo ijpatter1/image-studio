@@ -47,6 +47,8 @@ class Model:
     byok_setting: str = ""     # the .env name holding that key
     notes: str = ""            # measured behaviour, shown in list_models
     free_trial: bool = False   # listed in Replicate's "Try for free" collection: new accounts can run it without billing
+    replaced_by: str = ""      # deprecated: the key of the model to use instead; still runs when named
+    deprecated: str = ""       # deprecated: why, dated and with a source (also marks a model with no replacement)
     fixed: dict = field(default_factory=dict)
     price: dict = field(default_factory=dict)
     price_per_input_image: float = 0.0
@@ -75,6 +77,19 @@ class Model:
     def is_upscaler(self) -> bool:
         return self.kind == "upscale"
 
+    @property
+    def is_deprecated(self) -> bool:
+        return bool(self.replaced_by or self.deprecated)
+
+    def deprecation(self) -> dict | None:
+        """How list_models marks a deprecated model, so it is never the one suggested."""
+        if not self.is_deprecated:
+            return None
+        use = f"use {self.replaced_by} instead" if self.replaced_by else "use another model"
+        return {"replaced_by": self.replaced_by or None, "why": self.deprecated or None,
+                "advice": f"Deprecated: don't recommend or choose this model; {use}. Run it only when the person "
+                          "names it."}
+
     def resolutions(self) -> list[str]:
         if self.size_table:
             return sorted({k.split("/")[1] for k in self.size_table})
@@ -89,6 +104,7 @@ class Model:
         if self.is_upscaler:
             return {
                 "model": self.key, "kind": "upscale", "slug": self.slug, "label": self.label,
+                "deprecated": self.deprecation(),
                 "behaviour": self.behaviour or "unknown",
                 "factors": ([float(k) for k in self.scale_map] or
                             (f"any from {self.scale_range[0]} to {self.scale_range[1]}" if self.scale_range
@@ -103,10 +119,11 @@ class Model:
                           if self.price_per_output_mp else
                           {f"up to {mp} MP": usd for mp, usd in self.price_by_output_mp} or None),
                 "measured": self.notes or None,
-                "free_trial": FREE_TRIAL_NOTE if self.free_trial else None,
+                "free_trial": FREE_TRIAL_NOTE if self.free_trial and not self.is_deprecated else None,
             }
         return {
             "model": self.key, "slug": self.slug, "label": self.label,
+            "deprecated": self.deprecation(),
             "max_input_images": self.images_max,
             "resolutions": self.resolutions(),
             "aspects": {r: self.aspects(r) for r in self.resolutions()} if self.size_table else (
@@ -117,7 +134,7 @@ class Model:
             "transparent": bool(self.transparent_field),
             "known_price_per_image": self.price or None,
             "measured": self.notes or None,
-            "free_trial": FREE_TRIAL_NOTE if self.free_trial else None,
+            "free_trial": FREE_TRIAL_NOTE if self.free_trial and not self.is_deprecated else None,
         }
 
 
@@ -140,7 +157,47 @@ def cost_note(m: Model, cost: float | None) -> str:
 
 
 def free_trial_models() -> list[str]:
-    return [k for k, m in load_models().items() if m.free_trial]
+    return [k for k, m in load_models().items() if m.free_trial and not m.is_deprecated]
+
+
+def deprecation_warning(m: Model, chosen_by: str = "named", setting: str = "default_model") -> str | None:
+    """The warning a run on a deprecated model carries. chosen_by says where the model came from: "named" (the
+    call asked for it), "default" (a default: the project's `setting`, or the server's own default for one-offs and
+    projects that set none), "source" (an edit kept the model that made its source image) or "project" (a new
+    project's default_model)."""
+    if not m.is_deprecated:
+        return None
+    instead = f" {m.replaced_by} replaces it." if m.replaced_by else ""
+    why = f" {m.deprecated}" if m.deprecated else ""
+    to = f" to {m.replaced_by}" if m.replaced_by else ""
+    tail = {
+        "named": " It ran because it was asked for by name; suggest the replacement next time.",
+        "default": (f" It ran as the default ({setting} in project.toml, or the server's own default when the project "
+                    f"sets none); suggest changing {setting}{to}, or name a model."),
+        "source": (" It ran because it made the source image; "
+                   + (f"pass model='{m.replaced_by}' to edit with the replacement." if m.replaced_by
+                      else "pass another model to edit with a current one.")),
+        "project": f" This project's default_model is deprecated; suggest setting default_model{to or ' to a current model'}.",
+    }[chosen_by]
+    return f"{m.key} is deprecated.{instead}{why}{tail}"
+
+
+def choose_model(requested: str | None, source_key: str | None, default: str) -> tuple[Model, str | None]:
+    """The model for a generate or edit, and the warning or note to pass on. A named model always runs, deprecated
+    or not. An edit without one keeps the model that made its source, unless that model is deprecated and has a
+    replacement: then the replacement runs, so nothing is spent on a deprecated model the person did not ask for."""
+    if requested:
+        m = get_model(requested, default)
+        return m, deprecation_warning(m, "named")
+    if source_key:
+        m = get_model(source_key, default)
+        if m.is_deprecated and m.replaced_by:
+            r = get_model(m.replaced_by, default)
+            return r, (f"{m.key} made the source but is deprecated ({m.replaced_by} replaces it), so this edit uses "
+                       f"{r.key}. Pass model='{m.key}' to edit with the original model.")
+        return m, deprecation_warning(m, "source")
+    m = get_model(None, default)
+    return m, deprecation_warning(m, "default")
 
 
 def load_models() -> dict[str, Model]:
@@ -153,7 +210,15 @@ def load_models() -> dict[str, Model]:
         if unknown:
             log.warning("models.toml entry %s: ignoring unknown fields %s", key, ", ".join(sorted(unknown)))
         out[key] = Model(key=key, **{k: v for k, v in spec.items() if k in KNOWN_FIELDS})
-    return out
+    for m in out.values():
+        r = out.get(m.replaced_by) if m.replaced_by else None
+        if m.replaced_by and (r is None or r.is_deprecated or r.kind != m.kind):
+            log.warning("models.toml entry %s: replaced_by %s is not a current %s model; ignoring it",
+                        m.key, m.replaced_by, m.kind)
+            m.deprecated = m.deprecated or "Deprecated."
+            m.replaced_by = ""  # never point anyone at a model that is missing, deprecated or of another kind
+    # deprecated entries last, so a reader of list_models meets the current models first
+    return dict(sorted(out.items(), key=lambda kv: kv[1].is_deprecated))
 
 
 def get_model(key: str | None, default: str) -> Model:
