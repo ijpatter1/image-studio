@@ -62,7 +62,9 @@ mcp = FastMCP(
         "a run was refused beyond what image-studio's results and messages say (each result carries a cost_note). "
         "Models marked free_trial run a limited number of times on a new account without billing; offer those first "
         "to someone who hasn't set up billing. "
-        "Generates and edits images through Replicate with a choice of models (list_models). "
+        "Generates and edits images through Replicate with a choice of models (list_models). Never recommend or "
+        "choose a model that list_models marks deprecated; suggest its replaced_by instead. Run a deprecated model "
+        "only when the person names it, and pass on the warning its result carries. "
         "Works with no project for one-offs (saved to ~/Pictures/Claude/<date>/) or inside a project "
         "(list_projects), which adds its subjects, briefs, rules, rubric and guards. "
         "Inputs carry roles: base (a photo whose subject and pose to keep), subject (identity photos of a "
@@ -457,7 +459,8 @@ async def generate(
         _check_subject_names(describe_subjects if isinstance(describe_subjects, list) else [], subj)
         m = models.get_model(model, p.default_model)
         ins, warns = _inputs_from(p, subj, inputs, subject_set)
-        return p, subj, m, ins, warns
+        dep = models.deprecation_warning(m, "named" if model else "default")
+        return p, subj, m, ins, ([dep] if dep else []) + warns
 
     p, subj, m, ins, warns = await asyncio.to_thread(prepare)
     return await _launch(t0, p, m, ins, request, subj, list(subjects), False, use_briefs, placeholders, aspect,
@@ -540,7 +543,8 @@ async def edit(
             rec_key = None  # not made by an image model; edit with the project's default model
         m = models.get_model(model or rec_key, p.default_model)
         settings = rec.get("settings") or {}
-        warns: list[str] = []
+        dep = models.deprecation_warning(m, "named" if model else ("source" if rec_key else "default"))
+        warns: list[str] = [dep] if dep else []
         if rec.get("kind") == "up":
             warns.append(f"{source} is an upscale. Upscaling is meant to be the last step: edit its source "
                          f"({rec.get('parent')}) and upscale the result again, so the image is enlarged once.")
@@ -688,6 +692,9 @@ async def upscale(
                              "print. Compare at 100% with inspect_image.")
             return "local", p, src, rec, folder, dims, warns, pending
         m = models.get_model(key, DEFAULT_UPSCALER)
+        dep = models.deprecation_warning(m, "named" if model else "default")
+        if dep:
+            warns.append(dep)
         if not m.is_upscaler:
             ups = [k for k, x in models.load_models().items() if x.is_upscaler]
             raise ValueError(f"{m.key} is an image model, not an upscaler. Upscalers: {', '.join(ups + ['local'])}.")
@@ -1624,7 +1631,8 @@ async def studio_info() -> str:
             "spend_note": ("image-studio's own estimate from published prices; models without a price and free runs "
                            "are not counted. Replicate's API reports no balance or charges: the real figures are at "
                            f"{models.BILLING_PAGE}"),
-            "free_trial_models": {k: m.label for k, m in models.load_models().items() if m.free_trial}}
+            "free_trial_models": {k: m.label for k, m in models.load_models().items()
+                                  if m.free_trial and not m.is_deprecated}}
     if not TOKEN:
         info["replicate"] = ("no token set: if the person has no Replicate account yet, read guide('setup'), which "
                              "walks them through it; the token goes in Claude desktop under Settings, then Plugins, "
@@ -1678,9 +1686,12 @@ async def create_project(
 ) -> str:
     """Create a project folder with project.toml, brief files, refs/ and specs/ folders, and register it."""
     def run():
-        key = models.get_model(default_model, DEFAULT_MODEL).key
-        p, existed = projects.create_project(folder, name, description, subjects, slots, key, output_dir, rubric_profile)
+        m = models.get_model(default_model, DEFAULT_MODEL)
+        p, existed = projects.create_project(folder, name, description, subjects, slots, m.key, output_dir, rubric_profile)
         out = p.summary()
+        dep = models.deprecation_warning(m, "named")
+        if dep and not existed:
+            out["warning"] = dep
         if existed:
             out["note"] = "A project.toml already existed here; it was registered as is and not changed."
         missing = [s for s in p.subjects if s not in library.find_subjects(p.root)]

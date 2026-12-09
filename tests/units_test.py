@@ -793,6 +793,51 @@ check("May have been free" in models.cost_note(ms["flux-dev"], None)
       and "unknown" in models.cost_note(ms["sunburst"], None), "cost notes say what an estimate means")
 check(ms["topaz"].summary()["free_trial"] and ms["flux-dev"].summary()["free_trial"], "list_models marks free models")
 
+# ---------------------------------------------------------------- deprecated models
+for _k, _m in ms.items():
+    if _m.replaced_by:
+        _r = ms.get(_m.replaced_by)
+        check(_r is not None and not _r.is_deprecated and _r.kind == _m.kind and _m.deprecated,
+              f"{_k} is replaced by a current {_m.kind} model and says why")
+check(ms["gpt-image-2"].replaced_by == "flare" and ms["gpt-image-2"].is_deprecated
+      and not ms["flare"].is_deprecated and not ms["nano-banana-pro"].is_deprecated,
+      "gpt-image-2 is deprecated in favour of flare; flare and nano-banana-pro are not")
+_d = ms["gpt-image-2"].summary()["deprecated"]
+check(_d and _d["replaced_by"] == "flare" and "use flare instead" in _d["advice"] and "names it" in _d["advice"],
+      "list_models marks a deprecated model with its replacement and the advice not to suggest it")
+check(ms["flare"].summary()["deprecated"] is None and ms["topaz"].summary()["deprecated"] is None,
+      "current models and upscalers carry deprecated: null")
+_order = [m.is_deprecated for m in ms.values()]
+check(_order == sorted(_order), "deprecated models are listed after every current model")
+check(models.get_model("gpt-image-2", "sunburst").key == "gpt-image-2"
+      and models.get_model("openai/gpt-image-2", "sunburst").key == "gpt-image-2",
+      "a deprecated model still runs when named, by key or slug")
+_w = {c: models.deprecation_warning(ms["gpt-image-2"], c) for c in ("named", "default", "source")}
+check(all("gpt-image-2 is deprecated" in w and "flare replaces it" in w for w in _w.values())
+      and "asked for by name" in _w["named"] and "project's default" in _w["default"]
+      and "model='flare'" in _w["source"], "a run on a deprecated model warns, naming the replacement and why it ran")
+check(models.deprecation_warning(ms["flare"]) is None, "a current model runs without a deprecation warning")
+_old_file = models.MODELS_FILE
+_tmp_models = HOME / "models-deprecated.toml"
+_tmp_models.write_text('''[old]
+slug = "x/old"
+deprecated = "Retired upstream."
+[older]
+slug = "x/older"
+replaced_by = "missing"
+''', encoding="utf-8")
+models.MODELS_FILE = _tmp_models
+try:
+    _tm = models.load_models()
+    check(_tm["old"].is_deprecated and _tm["old"].replaced_by == ""
+          and "use another model" in _tm["old"].summary()["deprecated"]["advice"]
+          and "flare" not in (models.deprecation_warning(_tm["old"], "source") or "x")
+          and "pass another model" in models.deprecation_warning(_tm["old"], "source"),
+          "a model deprecated with no replacement is marked and still loads")
+    check(_tm["older"].is_deprecated, "a replaced_by naming an unknown model still loads (and is logged)")
+finally:
+    models.MODELS_FILE = _old_file
+
 # ---------------------------------------------------------------- unfilled extension settings
 import subprocess as _sp  # noqa: E402
 _r2 = _sp.run([sys.executable, "-c", "from studio import config; print(repr(config.TOKEN))"],
