@@ -805,6 +805,8 @@ check(ms["gpt-image-2"].replaced_by == "flare" and ms["gpt-image-2"].is_deprecat
 _d = ms["gpt-image-2"].summary()["deprecated"]
 check(_d and _d["replaced_by"] == "flare" and "use flare instead" in _d["advice"] and "names it" in _d["advice"],
       "list_models marks a deprecated model with its replacement and the advice not to suggest it")
+_fd = models.Model(key="fd", slug="x/fd", free_trial=True, replaced_by="flare")
+check(_fd.summary()["free_trial"] is None, "a deprecated model is not offered as free")
 check(ms["flare"].summary()["deprecated"] is None and ms["topaz"].summary()["deprecated"] is None,
       "current models and upscalers carry deprecated: null")
 _order = [m.is_deprecated for m in ms.values()]
@@ -812,10 +814,25 @@ check(_order == sorted(_order), "deprecated models are listed after every curren
 check(models.get_model("gpt-image-2", "sunburst").key == "gpt-image-2"
       and models.get_model("openai/gpt-image-2", "sunburst").key == "gpt-image-2",
       "a deprecated model still runs when named, by key or slug")
-_w = {c: models.deprecation_warning(ms["gpt-image-2"], c) for c in ("named", "default", "source")}
+_w = {c: models.deprecation_warning(ms["gpt-image-2"], c) for c in ("named", "default", "source", "project")}
 check(all("gpt-image-2 is deprecated" in w and "flare replaces it" in w for w in _w.values())
-      and "asked for by name" in _w["named"] and "project's default" in _w["default"]
-      and "model='flare'" in _w["source"], "a run on a deprecated model warns, naming the replacement and why it ran")
+      and "asked for by name" in _w["named"] and "changing default_model to flare" in _w["default"]
+      and "server's own default" in _w["default"] and "model='flare'" in _w["source"]
+      and "setting default_model to flare" in _w["project"],
+      "a run on a deprecated model warns, naming the replacement and why it ran")
+check("changing default_upscaler" in models.deprecation_warning(ms["gpt-image-2"], "default", "default_upscaler"),
+      "an upscale on a deprecated default names default_upscaler")
+_m, _n = models.choose_model("gpt-image-2", None, "sunburst")
+check(_m.key == "gpt-image-2" and "asked for by name" in _n, "a named deprecated model runs, with a warning")
+_m, _n = models.choose_model(None, "gpt-image-2", "sunburst")
+check(_m.key == "flare" and "uses flare" in _n and "model='gpt-image-2'" in _n,
+      "an edit of a deprecated model's image uses the replacement and says how to keep the original")
+_m, _n = models.choose_model(None, "openai/gpt-image-2", "sunburst")
+check(_m.key == "flare", "a source recorded by slug is replaced too")
+_m, _n = models.choose_model(None, None, "gpt-image-2")
+check(_m.key == "gpt-image-2" and "default" in _n, "a deprecated default runs, with a warning to change it")
+_m, _n = models.choose_model(None, "nano-banana-2", "sunburst")
+check(_m.key == "nano-banana-2" and _n is None, "an edit keeps a current source model, with no warning")
 check(models.deprecation_warning(ms["flare"]) is None, "a current model runs without a deprecation warning")
 _old_file = models.MODELS_FILE
 _tmp_models = HOME / "models-deprecated.toml"
@@ -834,7 +851,11 @@ try:
           and "flare" not in (models.deprecation_warning(_tm["old"], "source") or "x")
           and "pass another model" in models.deprecation_warning(_tm["old"], "source"),
           "a model deprecated with no replacement is marked and still loads")
-    check(_tm["older"].is_deprecated, "a replaced_by naming an unknown model still loads (and is logged)")
+    check(_tm["older"].is_deprecated and _tm["older"].replaced_by == ""
+          and "missing" not in _tm["older"].summary()["deprecated"]["advice"],
+          "a replaced_by naming an unknown model is dropped (and logged), never suggested")
+    check(models.choose_model(None, "older", "old")[0].key == "older",
+          "an edit of a deprecated model with no replacement keeps it, with a warning")
 finally:
     models.MODELS_FILE = _old_file
 
