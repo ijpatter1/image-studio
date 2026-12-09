@@ -793,6 +793,28 @@ check("May have been free" in models.cost_note(ms["flux-dev"], None)
       and "unknown" in models.cost_note(ms["sunburst"], None), "cost notes say what an estimate means")
 check(ms["topaz"].summary()["free_trial"] and ms["flux-dev"].summary()["free_trial"], "list_models marks free models")
 
+# ---------------------------------------------------------------- GPT Image 2.6 and options set through extra
+for _k in ("sunburst-2.6", "flare-2.6"):
+    _m = ms[_k]
+    check(_m.summary()["options_via_extra"] == {"complexity": ["low", "medium", "high"]}
+          and _m.slug == f"openai/gpt-image-2.6-{_k.split('-')[0]}" and not _m.is_deprecated,
+          f"{_k} loads with complexity listed as an option set through extra")
+_sch = {"prompt": {"type": "string"}, "input_images": {"type": "array"},
+        "aspect_ratio": {"enum": ["auto"] + sorted(set(ms["flare-2.6"].size_table.values()))},
+        "quality": {"enum": ["low", "medium", "high", "xhigh", "max", "auto"]},
+        "complexity": {"enum": ["low", "medium", "high"]}, "background": {"enum": ["auto", "transparent", "opaque"]},
+        "number_of_images": {"type": "integer"}, "output_format": {"enum": ["webp", "png", "jpeg", "gif"]},
+        "openai_api_key": {"type": "string"}}
+check(models.check_entry(ms["flare-2.6"], _sch) == [], "flare-2.6 matches a schema like its published one")
+_sch2 = dict(_sch, complexity={"enum": ["low", "high"]})
+check(any("medium" in x for x in models.check_entry(ms["flare-2.6"], _sch2)),
+      "the check probes each option value and reports one the schema lacks")
+_runs, _ = models.build_inputs(ms["sunburst-2.6"], "x", 0, "1:1", "1k", "low", 1, None, {"complexity": "low"}, False)
+check(_runs[0].get("complexity") == "low" and _runs[0]["aspect_ratio"] == "1024x1024",
+      "complexity passes through extra")
+check(not ms["sunburst-2.6"].summary()["options_via_extra"] is None and ms["sunburst"].summary()["options_via_extra"] is None,
+      "models without options show options_via_extra: null")
+
 # ---------------------------------------------------------------- deprecated models
 for _k, _m in ms.items():
     if _m.replaced_by:

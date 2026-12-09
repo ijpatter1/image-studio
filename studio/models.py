@@ -50,6 +50,7 @@ class Model:
     replaced_by: str = ""      # deprecated: the key of the model to use instead; still runs when named
     deprecated: str = ""       # deprecated: why, dated and with a source (also marks a model with no replacement)
     fixed: dict = field(default_factory=dict)
+    options: dict = field(default_factory=dict)  # other inputs worth knowing, set through extra: name -> allowed values
     price: dict = field(default_factory=dict)
     price_per_input_image: float = 0.0
     price_per_input_megapixel: float = 0.0
@@ -132,6 +133,7 @@ class Model:
             "several_per_prediction": bool(self.count_field),
             "seed": bool(self.seed_field),
             "transparent": bool(self.transparent_field),
+            "options_via_extra": self.options or None,
             "known_price_per_image": self.price or None,
             "measured": self.notes or None,
             "free_trial": FREE_TRIAL_NOTE if self.free_trial and not self.is_deprecated else None,
@@ -595,9 +597,11 @@ def check_entry(m: Model, schema: dict) -> list[str]:
     probes += [(probes[0][0], probes[0][1], q, False) for q in m.quality_values]
     if m.transparent_field:
         probes.append((probes[0][0], probes[0][1], None, True))
-    for aspect, res, quality, transparent in probes:
+    probes = [(a, r, q, t, None) for a, r, q, t in probes]
+    probes += [(probes[0][0], probes[0][1], None, False, {name: v}) for name, values in m.options.items() for v in values]
+    for aspect, res, quality, transparent, extra in probes:
         try:
-            runs, _ = build_inputs(m, "check", 1 if m.images_max else 0, aspect, res, quality, 1, None, None,
+            runs, _ = build_inputs(m, "check", 1 if m.images_max else 0, aspect, res, quality, 1, None, extra,
                                    transparent)
             probe = dict(runs[0])
             if m.images_max:
