@@ -793,6 +793,45 @@ check("May have been free" in models.cost_note(ms["flux-dev"], None)
       and "unknown" in models.cost_note(ms["sunburst"], None), "cost notes say what an estimate means")
 check(ms["topaz"].summary()["free_trial"] and ms["flux-dev"].summary()["free_trial"], "list_models marks free models")
 
+# ---------------------------------------------------------------- GPT Image 2.6 and options set through extra
+for _k in ("sunburst-2.6", "flare-2.6"):
+    _m = ms[_k]
+    check(_m.summary()["options_via_extra"] == {"complexity": ["low", "medium", "high"]}
+          and _m.slug == f"openai/gpt-image-2.6-{_k.split('-')[0]}" and not _m.is_deprecated,
+          f"{_k} loads with complexity listed as an option set through extra")
+_sch = {"prompt": {"type": "string"}, "input_images": {"type": "array"},
+        "aspect_ratio": {"enum": ["auto"] + sorted(set(ms["flare-2.6"].size_table.values()))},
+        "quality": {"enum": ["low", "medium", "high", "xhigh", "max", "auto"]},
+        "complexity": {"enum": ["low", "medium", "high"]}, "background": {"enum": ["auto", "transparent", "opaque"]},
+        "number_of_images": {"type": "integer"}, "output_format": {"enum": ["webp", "png", "jpeg", "gif"]},
+        "openai_api_key": {"type": "string"}}
+check(models.check_entry(ms["flare-2.6"], _sch) == [], "flare-2.6 matches a schema like its published one")
+_sch2 = dict(_sch, complexity={"enum": ["low", "high"]})
+check(any("medium" in x for x in models.check_entry(ms["flare-2.6"], _sch2)),
+      "the check probes each option value and reports one the schema lacks")
+_runs, _ = models.build_inputs(ms["sunburst-2.6"], "x", 0, "1:1", "1k", "low", 1, None, {"complexity": "low"}, False)
+check(_runs[0].get("complexity") == "low" and _runs[0]["aspect_ratio"] == "1024x1024",
+      "complexity passes through extra")
+check(ms["sunburst-2.6"].summary()["options_via_extra"] is not None
+      and ms["sunburst"].summary()["options_via_extra"] is None, "models without options show options_via_extra: null")
+check(raises(lambda: models.build_inputs(ms["flare-2.6"], "x", 0, "1:1", "1k", "low", 1, None,
+                                         {"complexity": "extreme"}, False), "complexity", "low, medium, high"),
+      "an option value outside its list is refused before anything is sent")
+check(raises(lambda: models.build_inputs(ms["flare-2.6"], "x", 0, "1:1", "1k", "low", 1, None,
+                                         {"output_format": "svg"}, False), "output_format", "cannot change"),
+      "extra cannot change a fixed value such as output_format (an SVG or GIF could not be saved)")
+_r, _ = models.build_inputs(ms["flare-2.6"], "x", 0, "1:1", "1k", "low", 1, None, {"output_format": "png"}, False)
+check(_r[0]["output_format"] == "png", "extra repeating a fixed value is fine")
+_om = models.Model(key="om", slug="x/om", aspect_field="aspect_ratio", resolution_field="resolution",
+                   resolution_map={"1k": "1K"}, quality_field="quality", quality_values=["low"],
+                   options={"style": "abc", "quality": ["low"], "mood": ["calm", "loud"]})
+_op = models.check_entry(_om, {"prompt": {"type": "string"}, "aspect_ratio": {"enum": ["1:1"]},
+                               "resolution": {"enum": ["1K"]}, "quality": {"enum": ["low"]},
+                               "mood": {"enum": ["calm"]}})
+check(any("options.style must be a list" in x for x in _op) and any("options.quality" in x for x in _op)
+      and any("loud" in x for x in _op) and not any("'a'" in x for x in _op),
+      "the check refuses a non-list option and one image-studio already sets, and probes a model with no size table")
+
 # ---------------------------------------------------------------- deprecated models
 for _k, _m in ms.items():
     if _m.replaced_by:

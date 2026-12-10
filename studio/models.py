@@ -50,6 +50,7 @@ class Model:
     replaced_by: str = ""      # deprecated: the key of the model to use instead; still runs when named
     deprecated: str = ""       # deprecated: why, dated and with a source (also marks a model with no replacement)
     fixed: dict = field(default_factory=dict)
+    options: dict = field(default_factory=dict)  # other inputs worth knowing, set through extra: name -> allowed values
     price: dict = field(default_factory=dict)
     price_per_input_image: float = 0.0
     price_per_input_megapixel: float = 0.0
@@ -132,6 +133,7 @@ class Model:
             "several_per_prediction": bool(self.count_field),
             "seed": bool(self.seed_field),
             "transparent": bool(self.transparent_field),
+            "options_via_extra": self.options or None,
             "known_price_per_image": self.price or None,
             "measured": self.notes or None,
             "free_trial": FREE_TRIAL_NOTE if self.free_trial and not self.is_deprecated else None,
@@ -286,6 +288,13 @@ def build_inputs(m: Model, prompt: str, n_images: int, aspect: str, resolution: 
             if sneaky:
                 raise ValueError(f"Set the number of images with count, not extra ({', '.join(sneaky)}), so the "
                                  "count, cost and daily guards see it.")
+        locked = [k for k in extra if k in m.fixed and extra[k] != m.fixed[k]]
+        if locked:
+            raise ValueError(f"{m.key} always sends {', '.join(f'{k}={m.fixed[k]!r}' for k in locked)}; image-studio "
+                             "depends on it (saving the result, or which model is billed), so extra cannot change it.")
+        for k, v in extra.items():
+            if k in m.options and v not in m.options[k]:
+                raise ValueError(f"{m.key}'s {k} takes {', '.join(map(str, m.options[k]))}, not {v!r}.")
         base.update(extra)
     if m.byok_field and BYOK.get(m.byok_setting):
         base[m.byok_field] = BYOK[m.byok_setting]
@@ -585,6 +594,8 @@ def check_entry(m: Model, schema: dict) -> list[str]:
     if m.kind not in ("image", "upscale"):
         return problems + [f"kind must be image or upscale, not {m.kind!r}"]
     if m.is_upscaler:
+        if m.options:
+            problems.append("options are for image models; upscalers take model inputs through extra")
         return list(dict.fromkeys(problems + _check_upscaler(m, schema)))
     probes: list[tuple[str, str, str | None, bool]] = []
     if m.size_table:
@@ -595,9 +606,19 @@ def check_entry(m: Model, schema: dict) -> list[str]:
     probes += [(probes[0][0], probes[0][1], q, False) for q in m.quality_values]
     if m.transparent_field:
         probes.append((probes[0][0], probes[0][1], None, True))
-    for aspect, res, quality, transparent in probes:
+    probes = [(a, r, q, t, None) for a, r, q, t in probes]
+    managed = {m.images_field, m.aspect_field, m.resolution_field, m.quality_field, m.count_field, m.seed_field,
+               m.transparent_field, m.byok_field, *m.fixed} - {""}
+    for name, values in m.options.items():
+        if not isinstance(values, list) or not values:
+            problems.append(f"options.{name} must be a list of allowed values")
+        elif name in managed:
+            problems.append(f"options.{name} is an input image-studio already sets; it cannot also be an option")
+    options = {k: v for k, v in m.options.items() if isinstance(v, list) and k not in managed}
+    probes += [(probes[0][0], probes[0][1], None, False, {name: v}) for name, values in options.items() for v in values]
+    for aspect, res, quality, transparent, extra in probes:
         try:
-            runs, _ = build_inputs(m, "check", 1 if m.images_max else 0, aspect, res, quality, 1, None, None,
+            runs, _ = build_inputs(m, "check", 1 if m.images_max else 0, aspect, res, quality, 1, None, extra,
                                    transparent)
             probe = dict(runs[0])
             if m.images_max:
