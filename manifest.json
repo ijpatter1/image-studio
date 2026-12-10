@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "image-studio",
   "display_name": "image-studio",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Image generation and editing in Claude desktop through Replicate, with projects, subjects, review pages, upscaling and spending limits.",
   "long_description": "image-studio is a local MCP server. It sends your prompts and reference images to image models on Replicate (GPT Image, Nano Banana, FLUX, Seedream and others), saves every result with a record of how it was made, and keeps projects with recurring subjects, briefs and review pages. Some models are free to try on a new Replicate account; images on the others are billed to your Replicate account.",
   "author": {
