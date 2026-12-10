@@ -42,7 +42,7 @@
 ["sunburst-2.6"]
 slug = "openai/gpt-image-2.6-sunburst"
 label = "OpenAI GPT Image 2.6 Sunburst: newest GPT Image, quality-first; adds complexity (planning effort)"
-notes = "Released 4 Nov 2026; written from its Replicate page and readme on 9 Dec 2026, not measured yet. OpenAI says 2.6 is 50% faster than 2.5 and Sunburst keeps images more consistent across edits at medium or high quality. Same token rates as 2.5 at OpenAI; the price per image is not published. complexity (low, medium, high; default high) sets how much it plans before drawing and does not change the price: low for quick edits, high for dense text and many elements. GIF and SVG output exist on the model but image-studio does not handle them yet."
+notes = "Released 4 Nov 2026; written from its Replicate page and readme on 9 Dec 2026; speed and price not measured yet. OpenAI says 2.6 is 50% faster than 2.5 and Sunburst keeps images more consistent across edits at medium or high quality. Same token rates as 2.5 at OpenAI; the price per image is not published. complexity (low, medium, high; default high) sets how much it plans before drawing and does not change the price: low for quick edits, high for dense text and many elements. GIF and SVG output exist on the model but image-studio does not handle them yet. Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): at quality low, face and pose kept, and the only GPT Image model that kept the cream sleeve by the bottle; the backdrop stayed white."
 images_field = "input_images"
 images_kind = "list"
 images_max = 16
@@ -73,7 +73,7 @@ transparent_value = "transparent"
 ["flare-2.6"]
 slug = "openai/gpt-image-2.6-flare"
 label = "OpenAI GPT Image 2.6 Flare: fastest GPT Image, same inputs as Sunburst 2.6"
-notes = "Released 4 Nov 2026; written from its Replicate page on 9 Dec 2026, not measured yet. OpenAI says it can return an image in about 6 s at low quality and lays out posters and product shots better. Same token rates as 2.5 at OpenAI; the price per image is not published. complexity (low, medium, high; default high) as in Sunburst 2.6. GIF output exists on the model but image-studio does not handle it yet."
+notes = "Released 4 Nov 2026; written from its Replicate page on 9 Dec 2026; speed and price not measured yet. OpenAI says it can return an image in about 6 s at low quality and lays out posters and product shots better. Same token rates as 2.5 at OpenAI; the price per image is not published. complexity (low, medium, high; default high) as in Sunburst 2.6. GIF output exists on the model but image-studio does not handle it yet. Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): at quality low, face and pose kept, backdrop white, but the cream sleeve by the bottle turned green too."
 images_field = "input_images"
 images_kind = "list"
 images_max = 16
@@ -104,7 +104,7 @@ transparent_value = "transparent"
 [sunburst]
 slug = "openai/gpt-image-2.5-sunburst"
 label = "OpenAI GPT Image 2.5 Sunburst: highest-ranked for editing from several images"
-notes = "Measured 23 Oct 2026 at quality low: about 12 s at 1k, 14 s at 2k, 20 s at 4k (3840x2160), 35 s with 16 reference images. Outputs carry C2PA Content Credentials. Edits redraw the whole image (blurred change about 12 on a simple colour change)."
+notes = "Measured 23 Oct 2026 at quality low: about 12 s at 1k, 14 s at 2k, 20 s at 4k (3840x2160), 35 s with 16 reference images. Outputs carry C2PA Content Credentials. Edits redraw the whole image (blurred change about 12 on a simple colour change). Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): at quality low, face and pose kept, backdrop white, but the cream sleeve by the bottle turned green too."
 images_field = "input_images"
 images_kind = "list"
 images_max = 16
@@ -134,7 +134,7 @@ transparent_value = "transparent"
 [flare]
 slug = "openai/gpt-image-2.5-flare"
 label = "OpenAI GPT Image 2.5 Flare: faster sibling of Sunburst, same inputs"
-notes = "Measured 23 Oct 2026 at quality low: about 9 to 12 s; 9:16 at 2k gives 1152x2048. C2PA present. Edits redraw the whole image (blurred change about 13)."
+notes = "Measured 23 Oct 2026 at quality low: about 9 to 12 s; 9:16 at 2k gives 1152x2048. C2PA present. Edits redraw the whole image (blurred change about 13). Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): at quality low, face and pose kept, backdrop white, but the cream sleeve by the bottle turned green too."
 images_field = "input_images"
 images_kind = "list"
 images_max = 16
@@ -187,7 +187,7 @@ fixed = { output_format = "png" }
 ["nano-banana-2.1"]
 slug = "google/nano-banana-2.1"
 label = "Google Nano Banana 2.1: 14 references, up to 4K"
-notes = "Measured 23 Oct 2026: about 15 to 24 s; 1K square is 1024x1024, 2K at 3:2 is 2528x1696. C2PA present. Edits keep the layout fairly well (blurred change about 8)."
+notes = "Measured 23 Oct 2026: about 15 to 24 s; 1K square is 1024x1024, 2K at 3:2 is 2528x1696. C2PA present. Edits keep the layout fairly well (blurred change about 8). Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): face, pose, bottle and sleeve kept, backdrop white."
 images_field = "image_input"
 images_kind = "list"
 images_max = 14
@@ -199,7 +199,7 @@ fixed = { output_format = "png" }
 ["nano-banana-3"]
 slug = "google/nano-banana-3"
 label = "Google Nano Banana 3: newest Nano Banana, references, up to 4K here (8K on the model)"
-notes = "Released 8 Dec 2026; written from its Replicate page and live schema, not measured yet. Follows Nano Banana 2.1. Quality is its thinking_level: high (the model's default) or minimal (faster, for drafts). Transparent backgrounds (PNG with alpha, or a subject cut out of an input photo) through transparent=true. The model also offers 8K through extra; 8K is not one of image-studio's 1k/2k/4k sizes, but a resolution of 8K set through extra is priced at $0.34 an image. The schema publishes no limit on input images; 14 is assumed from Nano Banana 2.1."
+notes = "Released 8 Dec 2026; written from its Replicate page and live schema. Follows Nano Banana 2.1. Quality is its thinking_level: high (the model's default) or minimal (faster, for drafts). Transparent backgrounds (PNG with alpha, or a subject cut out of an input photo) through transparent=true. The model also offers 8K through extra; 8K is not one of image-studio's 1k/2k/4k sizes, but a resolution of 8K set through extra is priced at $0.34 an image. The schema publishes no limit on input images; 14 is assumed from Nano Banana 2.1. Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): at both high and minimal, face, pose, bottle and sleeve kept and the backdrop white; minimal looked as good as high for this edit."
 images_field = "image_input"
 images_kind = "list"
 images_max = 14
@@ -215,7 +215,7 @@ price = { "1k" = 0.0336, "2k" = 0.0504, "4k" = 0.1134, "8k" = 0.3402 }   # per o
 [nano-banana-pro]
 slug = "google/nano-banana-pro"
 label = "Google Nano Banana Pro: 14 references, up to 4K"
-notes = "Measured 23 Oct 2026: about 18 to 24 s; 2K at 4:5 is 1856x2304. C2PA present. Edits keep the layout best of the models tested (blurred change about 3)."
+notes = "Measured 23 Oct 2026: about 18 to 24 s; 2K at 4:5 is 1856x2304. C2PA present. Edits keep the layout best of the models tested (blurred change about 3). Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): face and pose kept, backdrop white, but the cream sleeve by the bottle turned green too, so the Oct result above is not a lead over Nano Banana 3."
 images_field = "image_input"
 images_kind = "list"
 images_max = 14
@@ -227,7 +227,7 @@ fixed = { output_format = "png", allow_fallback_model = false }
 [nano-banana-2]
 slug = "google/nano-banana-2"
 label = "Google Nano Banana 2: fast, 14 references, up to 4K"
-notes = "Measured 23 Oct 2026: about 11 to 13 s, also with 14 reference images; 4K at 16:9 is 5504x3072 (about 20 MB). C2PA present. Edits keep the layout well (blurred change about 4)."
+notes = "Measured 23 Oct 2026: about 11 to 13 s, also with 14 reference images; 4K at 16:9 is 5504x3072 (about 20 MB). C2PA present. Edits keep the layout well (blurred change about 4). Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): face and pose kept, but it also turned the white backdrop green: it changed more than asked."
 images_field = "image_input"
 images_kind = "list"
 images_max = 14
