@@ -357,7 +357,7 @@ async def main():
         tools = sorted(t.name for t in (await s.list_tools()).tools)
         check({"generate", "edit", "check_job", "collect_prediction", "review_packet", "record_review", "inspect_image",
                "compare_images", "list_models", "create_project", "create_subject", "set_subject_info",
-               "import_images"} <= set(tools), f"tools: {len(tools)}")
+               "import_images", "trace"} <= set(tools), f"tools: {len(tools)}")
 
         g = await s.call_tool("guide", {"name": "setup"})
         gtext = g.content[0].text
@@ -1028,6 +1028,88 @@ async def main():
         check(res.isError, "add_output refuses a missing file")
         res = await s.call_tool("add_output", {"file": "/etc/hosts", "made_by": "x y z", "project": "game"})
         check(res.isError and "outside" in err(res), "add_output refuses a file outside home")
+        # trace: line art to SVG, numbered first, then named groups
+        from PIL import ImageDraw
+        art = PILImage.new("RGB", (600, 600), "white")
+        dr = ImageDraw.Draw(art)
+        dr.ellipse([100, 100, 500, 500], outline="black", width=12)
+        dr.ellipse([220, 230, 260, 270], fill="black")
+        dr.ellipse([340, 230, 380, 270], fill="black")
+        dr.arc([200, 250, 400, 420], 20, 160, fill="black", width=10)
+        art.save(home / "photos" / "face-lines.png")
+        res = await s.call_tool("trace", {"source": str(home / "photos" / "face-lines.png"), "project": "game", "slot": "sprites"})
+        check(not res.isError, "trace line art" + (f": {err(res)[:300]}" if res.isError else ""))
+        t1 = text(res)
+        rec = json.loads(Path(t1["png"]).with_suffix(".json").read_text())
+        svg1 = Path(t1["svg"]).read_text()
+        check(rec["kind"] == "trace" and rec["settings"]["stage"] == "first" and rec["slot"] == "sprites"
+              and rec["estimated_cost"] == 0 and 'id="p0"' in svg1 and 'fill="currentColor"' in svg1
+              and len(t1["path_boxes"]) == t1["paths"] >= 4, f"the first pass saves a numbered SVG beside its PNG ({t1.get('paths')})")
+        check(any(c.type == "image" for c in res.content), "the first pass shows the numbered preview")
+        check(float(t1["differs_from_source"].split("%")[0]) < 2, f"the trace matches its source ({t1['differs_from_source']})")
+        check(not t1.get("warnings"), f"clean line art gives no warning ({t1.get('warnings')})")
+        n = t1["paths"]
+        big = max(t1["path_boxes"], key=lambda k: t1["path_boxes"][k][2] * t1["path_boxes"][k][3])
+        ring = [int(big[1:])]
+        res = await s.call_tool("trace", {"source": t1["id"], "groups": {"ring": ring, "Eyes": [1]}})
+        check(res.isError and "lower case" in err(res), "a group name with capitals is refused")
+        res = await s.call_tool("trace", {"source": t1["id"], "groups": {"ring": ring, "eyes": [n]}})
+        check(res.isError and "no path" in err(res), "a path number past the end is refused")
+        res = await s.call_tool("trace", {"source": t1["id"], "groups": {"ring": ring, "eyes": ring}})
+        check(res.isError and "both" in err(res), "a path in two groups is refused")
+        res = await s.call_tool("trace", {"source": t1["id"], "groups": {"other": ring}})
+        check(res.isError and "other" in err(res), "the group name 'other' is kept for unnamed paths")
+        res = await s.call_tool("trace", {"source": sprite_id, "groups": {"ring": [0]}})
+        check(res.isError and "first-pass trace" in err(res), "groups need a first-pass trace as source")
+        res = await s.call_tool("trace", {"source": t1["id"]})
+        check(res.isError and "already a trace" in err(res), "tracing a trace again is refused")
+        res = await s.call_tool("trace", {"source": t1["png"], "project": "game"})
+        check(res.isError and "already a trace" in err(res), "tracing a trace by its file path is refused too")
+        res = await s.call_tool("select_output", {"id": t1["id"], "stage": "final"})
+        check(res.isError and "first-pass" in err(res), "a first-pass trace cannot be a final")
+        Path(t1["svg"]).write_text(svg1.replace('id="p0" d="M', 'id="p0" d="M1,1L'))
+        res = await s.call_tool("trace", {"source": t1["id"], "groups": {"ring": ring}})
+        check(res.isError and "changed since it was traced" in err(res), "an edited first-pass SVG is refused")
+        Path(t1["svg"]).write_text(svg1)
+        rest = [k for k in range(n) if k not in ring]
+        res = await s.call_tool("trace", {"source": t1["id"], "groups": {"ring": ring, "features": rest[:-1]},
+                                          "title": "A face <test> & more"})
+        check(not res.isError, "name the groups" + (f": {err(res)[:300]}" if res.isError else ""))
+        t2 = text(res)
+        svg2 = Path(t2["svg"]).read_text()
+        rec2 = json.loads(Path(t2["png"]).with_suffix(".json").read_text())
+        check('<g id="ring">' in svg2 and '<g id="features">' in svg2 and '<g id="other">' in svg2
+              and "&lt;test&gt; &amp;" in svg2 and 'id="p' not in svg2 and rec2["parent"] == t1["id"]
+              and rec2["settings"]["stage"] == "named" and any("other" in w for w in t2.get("warnings") or []),
+              "the named SVG has the groups, an escaped title, unnamed paths in 'other', and links to the first pass")
+        vb = [float(v) for v in svg2.split('viewBox="')[1].split('"')[0].split()]
+        check(vb[0] > 50 and vb[1] > 50 and vb[2] < 500 and vb[3] < 500, f"the named SVG is cropped to the drawing ({vb})")
+        check(len(svg2.split('<path')) - 1 == n, "every traced path is in the named SVG")
+        r = text(await s.call_tool("select_output", {"id": t2["id"], "stage": "final"}))
+        check(r.get("copied_svg_to") and Path(r["copied_svg_to"]).read_text() == svg2,
+              f"a trace marked final copies its SVG to _selects ({r})")
+        r = text(await s.call_tool("select_output", {"id": t2["id"], "stage": "final", "selected": False}))
+        check(r.get("removed_svg") and not Path(r["removed_svg"]).exists(), "unmarking the final removes the SVG copy")
+        res = await s.call_tool("trace", {"source": str(home / "photos" / "noisy.jpg"), "project": "game", "slot": "sprites",
+                                          "speckle": 16})
+        check(not res.isError and any("mid-grey" in w for w in text(res).get("warnings") or []),
+              "tracing a photo warns that it is not line art" + (f": {err(res)[:300]}" if res.isError else ""))
+        white = home / "photos" / "blank.png"
+        PILImage.new("RGB", (200, 200), "white").save(white)
+        res = await s.call_tool("trace", {"source": str(white), "project": "game"})
+        check(res.isError and "Nothing to trace" in err(res), "a blank image is refused")
+        flat = PILImage.new("RGB", (300, 300), (240, 230, 200))
+        ImageDraw.Draw(flat).rectangle([60, 60, 240, 240], fill=(200, 40, 40))
+        ImageDraw.Draw(flat).ellipse([110, 110, 190, 190], fill=(30, 60, 160))
+        flat.save(home / "photos" / "logo.png")
+        res = await s.call_tool("trace", {"source": str(home / "photos" / "logo.png"), "project": "game", "mode": "colour",
+                                          "colours": 4})
+        tc = text(res) if not res.isError else {}
+        svgc = Path(tc["svg"]).read_text() if tc else ""
+        check(not res.isError and "currentColor" not in svgc and "fill=\"#" in svgc and tc["paths"] <= 4,
+              "colour mode keeps each shape's colour and drops the background" + (f": {err(res)[:300]}" if res.isError else f" ({tc.get('paths')})"))
+        outs = text(await s.call_tool("list_outputs", {"project": "game", "slot": "sprites", "show": False}))
+        check(any(o["id"] == t2["id"] for o in outs["outputs"]), "traces are listed as outputs")
         # a failed prediction shows the input sizes that were sent
         res = await s.call_tool("generate", {"project": "game", "slot": "concepts", "request": "BADINPUT canal",
                                              "inputs": [{"id": svg_id, "role": "style"}]})
