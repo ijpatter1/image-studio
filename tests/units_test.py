@@ -832,6 +832,14 @@ check(any("options.style must be a list" in x for x in _op) and any("options.qua
       and any("loud" in x for x in _op) and not any("'a'" in x for x in _op),
       "the check refuses a non-list option and one image-studio already sets, and probes a model with no size table")
 
+# ---------------------------------------------------------------- notes hold provider facts only
+_own = [k for k, m in ms.items() for w in ("Measured", "measured", "Edit test", "in testing", "Not measured")
+        if w in m.notes or w in m.label or w in m.deprecated]
+check(not _own, "model notes, labels and deprecation reasons carry no results of our own tests"
+      + (f" (found in {', '.join(sorted(set(_own)))})" if _own else ""))
+check("notes" in ms["sunburst"].summary() and "measured" not in ms["sunburst"].summary(),
+      "list_models shows notes, not measured")
+
 # ---------------------------------------------------------------- deprecated models
 for _k, _m in ms.items():
     if _m.replaced_by:
