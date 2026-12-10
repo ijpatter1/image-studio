@@ -917,6 +917,16 @@ check(_tr.bbox("m5,5 2,2c.5.5,1,1,1.5,1.5") == (5.0, 5.0, 8.5, 8.5),
 _rd = _tr._round("M1.26,-0.04c.87.4,10.0,3")
 check([float(x) for x in re.findall(r"-?\d*\.?\d+", _rd)] == [1.3, 0.0, 0.9, 0.4, 10.0, 3.0],
       f"coordinates round to one decimal and keep their order ({_rd})")
+for _raw, _want in [("M66.15-.04", [66.2, 0.0]), ("M10.96.5", [11.0, 0.5]), ("M5.5.04", [5.5, 0.0]),
+                    ("c15.81,.32-1e1.5", [15.8, 0.3, -10.0, 0.5])]:
+    _got = [float(x) for x in re.findall(r"-?\d*\.?\d+", _tr._round(_raw))]
+    check(_got == _want, f"rounding never merges packed numbers: {_raw} -> {_tr._round(_raw)}")
+check(_tr.bbox("M0,0C0,10,10,10,10,0S20,-10,20,0") == (0.0, -10.0, 20.0, 10.0),
+      "S adds the reflected control point to the box")
+_abox = _tr.bbox("M0,0A5,5,0,0,1,10,0")
+check(_abox[1] <= -5 and _abox[0] <= 0 and _abox[2] >= 10, f"an arc's box holds its bulge ({_abox})")
+check(raises(lambda: _tr.bbox("M0,0Z5,5"), "after Z"), "a number straight after Z is refused, not crashed on")
+check(raises(lambda: _tr.check_groups({"title": [0]}, 3), "kept"), "the group name 'title' is kept for the SVG title")
 check(raises(lambda: _tr.check_groups({}, 3), "empty"), "empty groups are refused")
 check(raises(lambda: _tr.check_groups({"eyes": [True]}, 3), "whole numbers"), "a true/false path number is refused")
 check(raises(lambda: _tr.check_groups({"eyes": ["p1"]}, 3), "whole numbers"), "a 'p1' string is refused with a hint")
@@ -932,6 +942,24 @@ check(len(_t["paths"]) == 1 and _t["scale"] == 1.0 and abs(_t["paths"][0]["box"]
 _svg = _tr.raw_svg(_t, "lines")
 _drawn = _tr.render(_svg, 200, 200)
 check(_tr.match(_lines, _drawn, "lines", 140) < 0.01, "the traced line redraws over the source")
+_face = Image.new("RGB", (600, 600), "white")
+_fd = _ID.Draw(_face)
+_fd.ellipse([60, 60, 540, 540], outline="black", width=9)
+import random as _rnd  # noqa: E402
+_rg = _rnd.Random(7)
+for _k in range(60):  # many short curved strokes, like the wrinkles of a face drawing
+    _x, _y = _rg.randint(90, 470), _rg.randint(90, 470)
+    _fd.arc([_x, _y, _x + _rg.randint(20, 60), _y + _rg.randint(10, 40)], _rg.randint(0, 180), _rg.randint(200, 340),
+            fill="black", width=_rg.randint(2, 6))
+_fd.ellipse([210, 230, 247, 268], fill="black")
+_ft = _tr.trace(_face)
+_fr = _tr.raw_svg(_ft, "lines")
+_fsv, _fvb = _tr.grouped_svg(_ft, "lines", [("all", list(range(len(_ft["paths"]))))], [], "t")
+_counts = [(len(_tr._TOKEN.findall(p["d"])), len(_tr._TOKEN.findall(_tr._round(p["d"])))) for p in _ft["paths"]]
+check(all(a == b for a, b in _counts), f"rounding keeps every path's token count on a real trace ({len(_counts)} paths)")
+_fullvb = re.sub(r'viewBox="[^"]*"', 'viewBox="0 0 600 600"', _fsv, count=1)
+_diff = _tr.match(_tr.on_white(_tr.render(_fr, 600, 600)), _tr.render(_fullvb, 600, 600), "lines", 128)
+check(_diff < 0.005, f"the named SVG redraws the first pass ({_diff:.3%} differ)")
 _big = Image.new("RGB", (5000, 2500), "white")
 _ID.Draw(_big).ellipse([500, 500, 2000, 2000], outline="black", width=40)
 _tb = _tr.trace(_big)

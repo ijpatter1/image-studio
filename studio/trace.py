@@ -12,6 +12,7 @@ from PIL import Image as PILImage, ImageDraw, ImageFont
 MAX_SIDE = 4096          # larger sources are scaled down before tracing
 MANY_PATHS = 400         # above this the source is probably a photo or shaded art
 GROUP_NAME = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
+RESERVED = ("other", "title")   # other: paths no group names; title: the SVG title's id
 _PATH = re.compile(r'<path\b([^>]*?)\sd="([^"]+)"([^>]*)/>')
 _FILL = re.compile(r'fill="([^"]+)"')
 _NUM = re.compile(r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
@@ -45,6 +46,7 @@ def bbox(d: str) -> tuple[float, float, float, float]:
     xs, ys = [], []
     x = y = sx = sy = 0.0
     cmd = None
+    last_ctrl = None   # the previous curve's last control point, for the reflected one of S and T
     toks = _TOKEN.findall(d)
     i = 0
     sizes = {"m": 2, "l": 2, "h": 1, "v": 1, "c": 6, "s": 4, "q": 4, "t": 2, "a": 7, "z": 0}
@@ -66,11 +68,15 @@ def bbox(d: str) -> tuple[float, float, float, float]:
         elif cmd is None:
             raise ValueError("Path data starts with a number.")
         lo = cmd.lower()
+        if lo == "z":
+            raise ValueError("Path data has a number straight after Z.")
         n = sizes[lo]
         if i + n > len(toks) or any(toks[j].isalpha() for j in range(i, i + n)):
             break
         rel = cmd.islower()
         bx, by = (x, y) if rel else (0.0, 0.0)
+        if lo in "hv":
+            last_ctrl = None
         if lo == "h":
             x = bx + num() if rel else num()
             pts = [(x, y)]
@@ -81,11 +87,19 @@ def bbox(d: str) -> tuple[float, float, float, float]:
             rx, ry, _, _, _ = num(), num(), num(), num(), num()
             ex, ey = num(), num()
             ex, ey = bx + ex, by + ey
-            pts = [(x - rx, y - ry), (x + rx, y + ry), (ex, ey)]
+            # the arc's ellipse (its radii grow when the ends are further apart than they allow) holds both ends,
+            # so every point of it is within twice its largest radius of either end
+            r2 = 2 * max(abs(rx), abs(ry), ((ex - x) ** 2 + (ey - y) ** 2) ** 0.5 / 2)
+            pts = [(x - r2, y - r2), (x + r2, y + r2)]
             x, y = ex, ey
+            last_ctrl = None
         else:
             vals = [num() for _ in range(n)]
             pts = [(bx + vals[k], by + vals[k + 1]) for k in range(0, n, 2)]
+            if lo in "st":
+                ref = (2 * x - last_ctrl[0], 2 * y - last_ctrl[1]) if last_ctrl else (x, y)
+                pts.insert(0, ref)
+            last_ctrl = pts[-2] if lo in "csqt" and len(pts) >= 2 else None
             x, y = pts[-1]
             if lo == "m":
                 sx, sy = x, y
@@ -146,11 +160,22 @@ def trace(im: PILImage.Image, mode: str = "lines", threshold: int = 140, speckle
 
 
 def _round(d: str, places: int = 1) -> str:
-    def r(m):
-        v = float(m.group())
-        s = f"{v:.{places}f}".rstrip("0").rstrip(".")
-        return "0" if s in ("-0", "") else s
-    return _NUM.sub(r, d)
+    """Round every number in path data. Rebuilt token by token with a separator between numbers, because
+    tracers pack numbers with no gap ('66.15-.04', '.87.4') and rounding in place would merge them."""
+    out: list[str] = []
+    prev_num = False
+    for t in _TOKEN.findall(d):
+        if t.isalpha():
+            out.append(t)
+            prev_num = False
+            continue
+        v = round(float(t), places)
+        s = f"{v:.{places}f}".rstrip("0").rstrip(".") if places else str(int(v))
+        if s in ("-0", ""):
+            s = "0"
+        out.append(("," if prev_num else "") + s)
+        prev_num = True
+    return "".join(out)
 
 
 def _esc(s: str) -> str:
@@ -187,8 +212,9 @@ def check_groups(groups: dict, n: int) -> tuple[list[tuple[str, list[int]]], lis
     for name, nums in groups.items():
         if not GROUP_NAME.match(name):
             raise ValueError(f"Group name '{name}' must be lower case letters, digits and hyphens, starting with a letter.")
-        if name == "other":
-            raise ValueError("'other' is kept for paths no group names; choose another name.")
+        if name in RESERVED:
+            raise ValueError(f"'{name}' is kept for the file's own use (other: paths no group names; title: the "
+                             "SVG's title); choose another name.")
         if not isinstance(nums, list) or not nums:
             raise ValueError(f"Group '{name}' needs a list of path numbers.")
         clean = []

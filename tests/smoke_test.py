@@ -1063,6 +1063,14 @@ async def main():
         check(res.isError and "first-pass trace" in err(res), "groups need a first-pass trace as source")
         res = await s.call_tool("trace", {"source": t1["id"]})
         check(res.isError and "already a trace" in err(res), "tracing a trace again is refused")
+        res = await s.call_tool("trace", {"source": t1["png"], "project": "game"})
+        check(res.isError and "already a trace" in err(res), "tracing a trace by its file path is refused too")
+        res = await s.call_tool("select_output", {"id": t1["id"], "stage": "final"})
+        check(res.isError and "first-pass" in err(res), "a first-pass trace cannot be a final")
+        Path(t1["svg"]).write_text(svg1.replace('id="p0" d="M', 'id="p0" d="M1,1L'))
+        res = await s.call_tool("trace", {"source": t1["id"], "groups": {"ring": ring}})
+        check(res.isError and "changed since it was traced" in err(res), "an edited first-pass SVG is refused")
+        Path(t1["svg"]).write_text(svg1)
         rest = [k for k in range(n) if k not in ring]
         res = await s.call_tool("trace", {"source": t1["id"], "groups": {"ring": ring, "features": rest[:-1]},
                                           "title": "A face <test> & more"})

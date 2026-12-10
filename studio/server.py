@@ -949,6 +949,10 @@ async def select_output(
         if stage == "final" and selected and not small_by_design and short < p.guards["final_min_px"]:
             raise ValueError(f"{id} is {rec.get('width')}x{rec.get('height')} px; both sides of a final in {p.name} "
                              f"must be at least {p.guards['final_min_px']} px. Generate at a higher resolution.")
+        if (stage == "final" and selected and rec.get("kind") == "trace"
+                and (rec.get("settings") or {}).get("stage") != "named"):
+            raise ValueError(f"{id} is a first-pass trace (paths numbered, canvas not cropped). Name its groups with "
+                             "trace(source=..., groups=...) and mark that result as the final.")
         reviews = rec.get("reviews") or []
         independent = [r for r in reviews if review.is_independent(str(r.get("reviewer", "")))]
         inherited = None if independent else _inherited_review(rec)
@@ -988,14 +992,16 @@ async def select_output(
                 result["removed_fitted"] = str(ftarget)
             elif not selected and ftarget.exists():
                 result["warning_fitted"] = f"{ftarget} has been edited; not deleted."
-        svg = rec.get("svg")
-        if stage == "final" and svg and Path(svg).exists():  # a trace: the SVG is the deliverable
-            starget = png.parent / "_selects" / Path(svg).name
-            if selected and not starget.exists():
-                starget.parent.mkdir(parents=True, exist_ok=True)
-                store.atomic_write(starget, Path(svg).read_bytes())
+        if rec.get("kind") == "trace" and stage == "final":  # the SVG is the deliverable
+            svg = png.with_suffix(".svg")
+            starget = png.parent / "_selects" / svg.name
+            same_svg = starget.exists() and store.sha256_file(starget) == rec.get("svg_sha256")
+            if selected and starget.exists() and not same_svg:
+                result["warning_svg"] = f"{starget} has been edited since it was copied; left as is."
+            elif selected and not starget.exists() and svg.exists():
+                store.atomic_write(starget, svg.read_bytes())
                 result["copied_svg_to"] = str(starget)
-            elif not selected and starget.exists() and store.sha256_file(starget) == rec.get("svg_sha256"):
+            elif not selected and same_svg:
                 starget.unlink()
                 result["removed_svg"] = str(starget)
             elif not selected and starget.exists():
@@ -1146,16 +1152,27 @@ async def trace(
                 raise ValueError("groups names the paths of a first-pass trace: pass that trace's output id as "
                                  "source (call trace(source) without groups first).")
             st = rec["settings"]
-            svg_file = Path(rec.get("svg") or out_path.with_suffix(".svg"))
+            svg_file = out_path.with_suffix(".svg")
             if not svg_file.is_file():
                 raise ValueError(f"The first pass's SVG is missing ({svg_file}); trace the source again.")
+            if store.sha256_file(svg_file) != rec.get("svg_sha256"):
+                raise ValueError(f"{svg_file.name} has been changed since it was traced, and the geometry must come "
+                                 "from the tracer only; trace the source again.")
             text = svg_file.read_text(encoding="utf-8")
             t = {"paths": tr.paths_of(text), "width": st["width"], "height": st["height"], "scale": st["scale"]}
-            if len(t["paths"]) != st["paths"]:
-                raise ValueError(f"{svg_file.name} has been changed since it was traced; trace the source again.")
             order, rest = tr.check_groups(groups, len(t["paths"]))
             md = st["mode"]
             svg, vb = tr.grouped_svg(t, md, order, rest, title)
+            # the named file must redraw the first pass: compare inside the cropped canvas
+            box = (max(0, round(vb[0])), max(0, round(vb[1])), min(st["width"], round(vb[0] + vb[2])),
+                   min(st["height"], round(vb[1] + vb[3])))
+            first = images.open_rgb(out_path).crop(box)
+            crop_vb = [box[0], box[1], box[2] - box[0], box[3] - box[1]]
+            check_svg = re.sub(r'viewBox="[^"]*"', 'viewBox="%g %g %g %g"' % tuple(crop_vb), svg, count=1)
+            off = tr.match(first, tr.render(check_svg, first.width, first.height), md, 128)
+            if off > 0.02:
+                raise ValueError(f"The named SVG differs from the first pass on {off:.1%} of pixels; this is a bug in "
+                                 "trace. The first pass's SVG is still good to use.")
             p = _record_project(rec)
             folder = out_path.parent if not slot else p.slot_folder(slot)
             parent_id, parent_file, subj = source, str(out_path), rec.get("subjects", [])
@@ -1180,6 +1197,9 @@ async def trace(
                 p = projects.get_project(project)
                 src = _resolve(source, p)
                 rec = store.load_json(src.path.with_suffix(".json"), {}) if src.kind == "output" else {}
+                if rec.get("kind") == "trace":
+                    raise ValueError(f"{source} is already a trace. Pass its output id with groups to name its paths, "
+                                     f"or trace its source ({rec.get('parent')}) again with other settings.")
                 if src.kind == "output":
                     p = _record_project(rec)
                     folder = src.path.parent if not slot else p.slot_folder(slot)
