@@ -1,6 +1,6 @@
 [project]
 name = "image-studio"
-version = "0.4.0"
+version = "0.5.0"
 description = "Local MCP server for image generation and editing through Replicate, for Claude desktop"
 requires-python = ">=3.11"
 dependencies = [

@@ -1,0 +1,86 @@
+{
+  "black-forest-labs/flux-1.1-pro": {
+    "version": "609793a667ed94b210242837d3c3c9fc9a64ae93685f15d75002ba0ed9a97f2b",
+    "created_at": "2025-11-10T19:34:35.889090Z"
+  },
+  "black-forest-labs/flux-3-image": {
+    "version": "ec84b8fbf178998c3d5a2c3a32b4fdd850caac711a5145a1ede36e307ade7ca9",
+    "created_at": "2026-10-01T15:46:16.868681Z"
+  },
+  "black-forest-labs/flux-dev": {
+    "version": "6e4a938f85952bdabcc15aa329178c4d681c52bf25a0342403287dc26944661d",
+    "created_at": "2025-06-25T20:04:14.718506Z"
+  },
+  "black-forest-labs/flux-kontext-pro": {
+    "version": "897a70f5a7dbd8a0611413b3b98cf417b45f266bd595c571a22947619d9ae462",
+    "created_at": "2025-11-12T16:36:40.739821Z"
+  },
+  "bria/increase-resolution": {
+    "version": "bc6fa5afa7c24db7d2d3ffe5c467c14fde6c3bab8eaf499f3f9ca6d48deebc9a",
+    "created_at": "2026-12-06T20:52:40.478918Z"
+  },
+  "bytedance/seedream-5-pro": {
+    "version": "dca1bd47527165960f61e67c290135f2589a7c5817cac08aed9251d24bfb59a8",
+    "created_at": "2026-11-10T20:43:34.588314Z"
+  },
+  "google/nano-banana-2": {
+    "version": "9c3b1c2e36cd6a774e005a8229d7515ce6f7d9e25407f5888af46539b734701b",
+    "created_at": "2026-11-18T02:33:15.188950Z"
+  },
+  "google/nano-banana-2.1": {
+    "version": "061ca4b8aed9fa2a8e1bd92ff55fb4794bd32176d39bad70cc4cfb51d9491f56",
+    "created_at": "2026-11-18T02:33:23.944295Z"
+  },
+  "google/nano-banana-3": {
+    "version": "9be054c3b59a677a80da008bce32ad30bf053fea992bee2627083c755ec8879d",
+    "created_at": "2026-12-08T19:10:31.380777Z"
+  },
+  "google/nano-banana-pro": {
+    "version": "a378332ef93328c4c704074d4aa7a051ab133b34eec1f0e60995fdf47243837b",
+    "created_at": "2026-11-18T02:33:44.748236Z"
+  },
+  "ideogram-ai/ideogram-v3-turbo": {
+    "version": "d9b3748f95c0fe3e71f010f8cc5d80e8f5252acd0e74b1c294ee889eea52a47b",
+    "created_at": "2025-11-07T14:22:40.707404Z"
+  },
+  "krea/krea-3": {
+    "version": "fc7bc707dcb71b595c1add49363a02970b822ce4b5969957895897aae1a93eb6",
+    "created_at": "2026-11-03T22:42:03.266763Z"
+  },
+  "openai/gpt-image-2": {
+    "version": "17a055b6663e5935b20cc31f55630866ea0fc7b4269f39f9957e1f21384f66aa",
+    "created_at": "2026-11-10T18:22:27.314731Z"
+  },
+  "openai/gpt-image-2.5-flare": {
+    "version": "17a56caa00b61876d1b245c95c9b6119e35ffc0db0ae905a7cd8092da8f59ca8",
+    "created_at": "2026-11-17T21:14:59.899687Z"
+  },
+  "openai/gpt-image-2.5-sunburst": {
+    "version": "f369aeafbb43085acddb6004fac679257d095edb2db2bb628118bf9fc7a91b88",
+    "created_at": "2026-11-17T21:14:35.031716Z"
+  },
+  "openai/gpt-image-2.6-flare": {
+    "version": "00b3919d8afc6494f8f2b8e76d6e5c75fdd5b96ca8e51e7efa7a781343dc40e5",
+    "created_at": "2026-11-17T21:15:14.479580Z"
+  },
+  "openai/gpt-image-2.6-sunburst": {
+    "version": "5d88b4386b5d588d192dff3cfb7ec0e5e39e919ec607c36b538ed54caff3f5d1",
+    "created_at": "2026-11-17T21:16:33.969574Z"
+  },
+  "philz1337x/clarity-pro-upscaler": {
+    "version": "8e33eb474936d75d3ceaa787f3e66f5ba16f35db0853a7697a4ca4e5fc14b6cd",
+    "created_at": "2026-04-30T17:55:33.325262Z"
+  },
+  "recraft-ai/recraft-crisp-upscale": {
+    "version": "834a609bcea59d161bf20a682b55bd4edc8b516033048996df974c1312c8ca51",
+    "created_at": "2026-11-10T20:41:00.408435Z"
+  },
+  "topazlabs/image-upscale": {
+    "version": "2fdc3b86a01d338ae89ad58e5d9241398a8a01de9b0dda41ba8a0434c8a00dc3",
+    "created_at": "2025-04-25T06:37:39.150973Z"
+  },
+  "xai/grok-imagine-image-2": {
+    "version": "cf96bd027e124b5a4178bf3054b6ec4cdabdaf5e07fab910137e407bd56beb1b",
+    "created_at": "2026-11-19T17:03:20.960168Z"
+  }
+}
