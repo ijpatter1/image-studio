@@ -52,6 +52,17 @@ The route that worked: generate the asset large on a plain background, asking fo
 - Delivery copies at a whole-number scale (an icon at 1024) come from `export_scale`.
 - For icons and other small-use images, `review_page(sizes=[180, 60, 29])` shows each candidate at real sizes.
 
+## SVG from a drawing
+
+Image models make pixels, so an SVG is made in two steps: a clean drawing, then `trace`.
+
+1. Make the drawing with `edit` (from a photo) or `generate`: a clean black line drawing on plain white, even line weight, no shading. Ask for what is visible in the source, exactly as it is, and don't describe details yourself: the model draws a described feature from the description, not from the photo. Small details (teeth, text) come out right only when they are large enough to see, so crop the source to the subject first when it is small in the frame.
+2. Fix the drawing before tracing. Tracing is free and copies the drawing exactly, mistakes included.
+3. `trace(source)` saves a first pass and shows every path numbered. Work out which numbers are which parts.
+4. `trace(source=<first pass id>, groups={...}, title=...)` writes the final SVG with named groups, cropped to the drawing. Never write or change path data yourself.
+
+`mode="colour"` traces flat-colour art (logos, stickers) and keeps each shape's colour. Photos and shaded drawings trace into blobs; the result warns when the source looks like one. Marking a trace as final copies its SVG to `_selects` beside the PNG preview.
+
 ## Work made outside image-studio
 
 Hand clean-ups, retouches in a photo editor, and art drawn in code all come back with `add_output`, naming how they were made and the output they came from. Then they can be checked and picked like generated images. Do not import finished work as references just to get it into the project.

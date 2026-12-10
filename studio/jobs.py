@@ -33,7 +33,7 @@ from .images import difference
 from .replicate import (NetworkDown, Permanent, client, create_prediction, fetch_output, get_prediction,
                         output_urls, recent_predictions, upload)
 
-OUTPUT_ID = re.compile(r"^[a-z0-9][a-z0-9_-]*_\d{8}-\d{6}_(gen|edit|pix|ext|up|crop)_[a-z0-9]{8}_\d{1,2}$")
+OUTPUT_ID = re.compile(r"^[a-z0-9][a-z0-9_-]*_\d{8}-\d{6}_(gen|edit|pix|ext|up|crop|trace)_[a-z0-9]{8}_\d{1,2}$")
 TERMINAL = ("saved", "failed", "canceled", "aborted", "expired")
 FINISHED = ("succeeded", "failed", "canceled", "aborted")  # Replicate statuses that end a prediction
 HEARTBEAT_SECONDS = min(60.0, STALE_MINUTES * 60 / 4)

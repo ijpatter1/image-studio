@@ -83,7 +83,7 @@ mcp = FastMCP(
         "transparency put on the project's input_background), so references need no preparation; images in "
         "the inspiration folder are never sent to a model. Images made elsewhere (a hand clean-up, a retouch, "
         "art drawn in code) come back in with add_output so they can be reviewed and picked. Pixel art: generate "
-        "it large, snap it with pixelate, then clean up. Print and delivery sizes: upscale a settled final once, as "
+        "it large, snap it with pixelate, then clean up. SVG: make a clean line drawing, then trace it. Print and delivery sizes: upscale a settled final once, as "
         "the last step, with a faithful upscaler (list_models shows each upscaler's behaviour); it also saves a copy "
         "at the exact print size."
     ),
@@ -215,7 +215,7 @@ def _edit_depth(ref: library.Ref) -> int:
     while ref.kind == "output" and ref.id not in seen:
         seen.add(ref.id)
         rec = store.load_json(ref.path.with_suffix(".json"), {})
-        if rec.get("kind") not in ("edit", "pix", "ext", "up", "crop") or not rec.get("parent"):
+        if rec.get("kind") not in ("edit", "pix", "ext", "up", "crop", "trace") or not rec.get("parent"):
             break
         depth += rec.get("kind") == "edit"  # snapping to a grid or upscaling is not counted as a redraw
         parent = jobs.find_output(rec["parent"])
@@ -539,7 +539,7 @@ async def edit(
                              "editor, or pass confirm=true.")
         rec_model = rec.get("model")
         rec_key = rec_model.get("key") if isinstance(rec_model, dict) else rec_model
-        if rec.get("kind") in ("pix", "ext", "up", "crop"):
+        if rec.get("kind") in ("pix", "ext", "up", "crop", "trace"):
             rec_key = None  # not made by an image model; edit with the project's default model
         m, dep = models.choose_model(model, rec_key, p.default_model)
         settings = rec.get("settings") or {}
@@ -944,7 +944,8 @@ async def select_output(
         png, rec = jobs.read_record(id)
         p = _record_project(rec)
         short = min(rec.get("width") or 0, rec.get("height") or 0)
-        small_by_design = rec.get("kind") == "pix" or (rec.get("kind") == "ext" and _is_pixel_art(png))  # sprites, icons
+        small_by_design = (rec.get("kind") in ("pix", "trace")  # sprites, icons; a trace's SVG has no pixel size
+                           or (rec.get("kind") == "ext" and _is_pixel_art(png)))
         if stage == "final" and selected and not small_by_design and short < p.guards["final_min_px"]:
             raise ValueError(f"{id} is {rec.get('width')}x{rec.get('height')} px; both sides of a final in {p.name} "
                              f"must be at least {p.guards['final_min_px']} px. Generate at a higher resolution.")
@@ -987,6 +988,18 @@ async def select_output(
                 result["removed_fitted"] = str(ftarget)
             elif not selected and ftarget.exists():
                 result["warning_fitted"] = f"{ftarget} has been edited; not deleted."
+        svg = rec.get("svg")
+        if stage == "final" and svg and Path(svg).exists():  # a trace: the SVG is the deliverable
+            starget = png.parent / "_selects" / Path(svg).name
+            if selected and not starget.exists():
+                starget.parent.mkdir(parents=True, exist_ok=True)
+                store.atomic_write(starget, Path(svg).read_bytes())
+                result["copied_svg_to"] = str(starget)
+            elif not selected and starget.exists() and store.sha256_file(starget) == rec.get("svg_sha256"):
+                starget.unlink()
+                result["removed_svg"] = str(starget)
+            elif not selected and starget.exists():
+                result["warning_svg"] = f"{starget} has been edited; not deleted."
         if stage == "final":
             target = png.parent / "_selects" / png.name
             same = target.exists() and store.sha256_file(target) == rec.get("sha256")
@@ -1099,6 +1112,139 @@ async def pixelate(
         info.update({"colours_used": len(used), "colours": [f"#{r:02X}{g:02X}{b:02X}" for r, g, b in used],
                      "notes": notes or None, "shown": "enlarged with hard edges; the file is at native grid size"})
         return [_text(info), images.preview(png, 512)]
+    return await asyncio.to_thread(run)
+
+
+@mcp.tool()
+async def trace(
+    source: Annotated[str, Field(description="First pass: the image to trace (an output id, a reference id or a file path). Second pass: the id of the first pass's trace output, with groups.")],
+    groups: Annotated[dict[str, list[int]] | None, Field(description="Second pass only: names for the numbered paths of a first-pass trace, e.g. {'outline': [0], 'eyes': [6, 7, 13]}. Names are lower case with hyphens. Paths no group names go into 'other'.")] = None,
+    title: Annotated[str | None, Field(description="Second pass: a short description of the drawing, saved as the SVG's title for screen readers.")] = None,
+    mode: Annotated[Literal["lines", "colour"], Field(description="lines: black line art on a light background, traced as one colour that the page or app sets (currentColor). colour: flat-colour art such as a logo or sticker, each shape keeping its colour.")] = "lines",
+    threshold: Annotated[int, Field(ge=1, le=254, description="lines: grey levels darker than this become line (0 black to 255 white). Lower it if shadows or paper texture trace as specks; raise it if thin lines break.")] = 140,
+    speckle: Annotated[int, Field(ge=0, le=64, description="Drop shapes smaller than this many pixels across.")] = 4,
+    colours: Annotated[int, Field(ge=2, le=32, description="colour: the most colours to keep.")] = 8,
+    project: Annotated[str | None, Field(description="Project for a source that is not a generated image.")] = None,
+    slot: str | None = None,
+    label: str | None = None,
+) -> list:
+    """Turn line art or flat-colour art into an SVG, locally and for free (vtracer, no model). Image models draw
+    pixels, so the route is: generate or edit the drawing (a clean black line drawing on white works best), fix it
+    there until it is right, then trace. First pass: trace(source) saves the trace as an output (a PNG drawn from
+    the SVG, with the SVG beside it) and returns a preview with every path numbered. Look at it, work out which
+    numbers are which parts, then call trace(source=<that trace's id>, groups={...}, title=...) to write the final
+    SVG with named groups, the canvas cropped to the drawing and coordinates rounded. Never write or change path
+    data yourself: the geometry comes only from the tracer, so the SVG cannot drift from the drawing. Photos and
+    shaded drawings do not trace well; the result warns when the source looks like one."""
+    from . import trace as tr
+
+    def run():
+        if groups is not None:
+            out_path = jobs.find_output(source)
+            rec = store.load_json(out_path.with_suffix(".json"), {}) if out_path else {}
+            if not out_path or rec.get("kind") != "trace" or (rec.get("settings") or {}).get("stage") != "first":
+                raise ValueError("groups names the paths of a first-pass trace: pass that trace's output id as "
+                                 "source (call trace(source) without groups first).")
+            st = rec["settings"]
+            svg_file = Path(rec.get("svg") or out_path.with_suffix(".svg"))
+            if not svg_file.is_file():
+                raise ValueError(f"The first pass's SVG is missing ({svg_file}); trace the source again.")
+            text = svg_file.read_text(encoding="utf-8")
+            t = {"paths": tr.paths_of(text), "width": st["width"], "height": st["height"], "scale": st["scale"]}
+            if len(t["paths"]) != st["paths"]:
+                raise ValueError(f"{svg_file.name} has been changed since it was traced; trace the source again.")
+            order, rest = tr.check_groups(groups, len(t["paths"]))
+            md = st["mode"]
+            svg, vb = tr.grouped_svg(t, md, order, rest, title)
+            p = _record_project(rec)
+            folder = out_path.parent if not slot else p.slot_folder(slot)
+            parent_id, parent_file, subj = source, str(out_path), rec.get("subjects", [])
+            settings = {**st, "stage": "named", "groups": {n: k for n, k in order}, "other": rest or None,
+                        "title": title, "viewbox": vb}
+            request = "trace: name groups " + ", ".join(n for n, _ in order)
+            side = max(vb[2], vb[3])
+            k = min(1.0, 2048 / side) if side else 1.0
+            w, h = max(1, round(vb[2] * k)), max(1, round(vb[3] * k))
+            src_img = None
+        else:
+            out_path = jobs.find_output(source)
+            if out_path:
+                rec = store.load_json(out_path.with_suffix(".json"), {})
+                if rec.get("kind") == "trace":
+                    raise ValueError(f"{source} is already a trace. Pass groups to name its paths, or trace its "
+                                     f"source ({rec.get('parent')}) again with other settings.")
+                p = _record_project(rec)
+                src = library.Ref(id=source, path=out_path, role="output", kind="output")
+                folder = out_path.parent if not slot else p.slot_folder(slot)
+            else:
+                p = projects.get_project(project)
+                src = _resolve(source, p)
+                rec = store.load_json(src.path.with_suffix(".json"), {}) if src.kind == "output" else {}
+                if src.kind == "output":
+                    p = _record_project(rec)
+                    folder = src.path.parent if not slot else p.slot_folder(slot)
+                else:
+                    folder = p.slot_folder(slot)
+            with images.open_image(src.path) as im0:
+                src_img = images.to_srgb(im0).convert("RGBA")
+                src_img.load()
+            t = tr.trace(src_img, mode, threshold, speckle, colours)
+            if not t["paths"]:
+                raise ValueError("Nothing to trace: the image has no dark lines" +
+                                 (f" below the threshold ({threshold})." if mode == "lines" else "."))
+            svg = tr.raw_svg(t, mode)
+            vb = [0, 0, t["width"], t["height"]]
+            w, h = t["width"], t["height"]
+            parent_id, parent_file = src.id, str(src.path)
+            subj = rec.get("subjects", []) if src.kind == "output" else []
+            settings = {"stage": "first", "mode": mode, "threshold": threshold if mode == "lines" else None,
+                        "speckle": speckle, "colours": colours if mode == "colour" else None,
+                        "width": t["width"], "height": t["height"], "scale": t["scale"], "paths": len(t["paths"])}
+            request = f"trace ({mode})"
+        drawn = tr.render(svg, w, h)
+        flat = tr.on_white(drawn)
+        buf = io.BytesIO()
+        flat.save(buf, "PNG")
+        folder.mkdir(parents=True, exist_ok=True)
+        scope = folder.name if p.root else "img"
+        new = {"project": p.name, "project_root": str(p.root) if p.root else None,
+               "slot": folder.name if p.root else None, "label": label, "parent": parent_id,
+               "parent_file": parent_file, "subjects": subj, "request": request, "prompt": None,
+               "model": {"key": "trace", "slug": "vtracer"}, "estimated_cost": 0.0, "settings": settings,
+               "inputs": [{"n": 1, "role": "source", "id": parent_id, "file": parent_file}]}
+        oid, png = jobs.save_derived(buf.getvalue(), w, h, folder, scope, new, kind="trace")
+        svg_path = png.with_suffix(".svg")
+        store.atomic_write(svg_path, svg.encode("utf-8"))
+        jobs.add_to_record(oid, {"svg": str(svg_path), "svg_bytes": len(svg.encode("utf-8")),
+                                 "svg_sha256": store.sha256_bytes(svg.encode("utf-8"))})
+        info = {"id": oid, "svg": str(svg_path), "png": str(png), "svg_kb": round(len(svg.encode("utf-8")) / 1024, 1),
+                "paths": len(t["paths"]), "parent": parent_id}
+        warns = []
+        if src_img is not None:
+            info["differs_from_source"] = f"{tr.match(src_img.resize((w, h)) if src_img.size != (w, h) else src_img, drawn, mode, threshold):.2%} of pixels"
+            tone = tr.tone_check(src_img)
+            if mode == "lines" and tone["mid_tone_share"] > 0.15:
+                warns.append(f"{tone['mid_tone_share']:.0%} of the source is mid-grey: it looks like a photo or a shaded "
+                             "drawing, which traces into blobs. Make a clean black line drawing of it first (edit), "
+                             "then trace that.")
+            if len(t["paths"]) > tr.MANY_PATHS:
+                warns.append(f"{len(t['paths'])} paths: too many to name by hand. Raise speckle, or simplify the "
+                             "drawing first" + (" (fewer colours, flat fills)." if mode == "colour" else "."))
+            if t["scale"] != 1.0:
+                warns.append(f"The source is larger than {tr.MAX_SIDE} px; it was traced at {t['width']}x{t['height']}.")
+            info["path_boxes"] = {f"p{i}": q["box"] for i, q in enumerate(t["paths"])}
+            info["next"] = ("Look at the numbered preview, then call trace(source='" + oid + "', groups={name: "
+                            "[numbers]}, title=...) to write the final SVG. Check the drawing itself first: a fix "
+                            "belongs on the drawing (edit it), then trace again.")
+            shown = [_text({**info, "warnings": warns or None}), images.to_jpeg(tr.numbered(drawn, t["paths"]), 80)]
+        else:
+            info["groups"] = {n: len(k) for n, k in order} | ({"other": len(rest)} if rest else {})
+            info["viewbox"] = vb
+            if rest:
+                warns.append(f"Paths {rest} are in no group and went into 'other'.")
+            info["next"] = "Check it at 100% (inspect_image). The SVG file is the deliverable; the PNG is its preview."
+            shown = [_text({**info, "warnings": warns or None}), images.to_jpeg(images.fit(flat, 768), 80)]
+        return shown
     return await asyncio.to_thread(run)
 
 
