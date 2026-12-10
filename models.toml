@@ -30,7 +30,9 @@
 #   fixed             values always sent (output format, fallbacks off)
 #   options           other inputs worth knowing about, with their allowed values; set them through extra (shown in
 #                     list_models as options_via_extra, and checked against the live schema like the rest)
-#   notes             measured behaviour (speed, real output sizes, C2PA, how much edits redraw)
+#   notes             what the provider publishes (model page, readme, announcement), dated and with its source, plus
+#                     how image-studio handles the model. Never our own test results: other people's Claude reads
+#                     these notes and would treat a single small test as fact.
 #   price             known price per output image by resolution, in US dollars (empty if unpublished)
 #   replaced_by, deprecated
 #                     a model superseded by a newer one: replaced_by is the key of the model to use instead, and
@@ -42,7 +44,7 @@
 ["sunburst-2.6"]
 slug = "openai/gpt-image-2.6-sunburst"
 label = "OpenAI GPT Image 2.6 Sunburst: newest GPT Image, quality-first; adds complexity (planning effort)"
-notes = "Released 4 Nov 2026; written from its Replicate page and readme on 9 Dec 2026; speed and price not measured yet. OpenAI says 2.6 is 50% faster than 2.5 and Sunburst keeps images more consistent across edits at medium or high quality. Same token rates as 2.5 at OpenAI; the price per image is not published. complexity (low, medium, high; default high) sets how much it plans before drawing and does not change the price: low for quick edits, high for dense text and many elements. GIF and SVG output exist on the model but image-studio does not handle them yet. Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): at quality low, face and pose kept, and the only GPT Image model that kept the cream sleeve by the bottle; the backdrop stayed white."
+notes = "Released 4 Nov 2026 (OpenAI). OpenAI says Images 2.6 is 50% faster than the previous version and that Sunburst keeps images more consistent across edits at medium or high quality. Same token rates as 2.5 at OpenAI; Replicate does not publish a price per image. complexity (low, medium, high; default high) sets how much it plans before drawing and does not change the price; higher helps with dense text and complex layouts (Replicate readme). Sizes above 2560x1440 are experimental (Replicate readme). GIF and SVG output exist on the model but image-studio does not handle them yet."
 images_field = "input_images"
 images_kind = "list"
 images_max = 16
@@ -73,7 +75,7 @@ transparent_value = "transparent"
 ["flare-2.6"]
 slug = "openai/gpt-image-2.6-flare"
 label = "OpenAI GPT Image 2.6 Flare: fastest GPT Image, same inputs as Sunburst 2.6"
-notes = "Released 4 Nov 2026; written from its Replicate page on 9 Dec 2026; speed and price not measured yet. OpenAI says it can return an image in about 6 s at low quality and lays out posters and product shots better. Same token rates as 2.5 at OpenAI; the price per image is not published. complexity (low, medium, high; default high) as in Sunburst 2.6. GIF output exists on the model but image-studio does not handle it yet. Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): at quality low, face and pose kept, backdrop white, but the cream sleeve by the bottle turned green too."
+notes = "Released 4 Nov 2026 (OpenAI). OpenAI says Flare is the faster of the pair, about 6 s at low quality, and lays out posters and product imagery better. Same token rates as 2.5 at OpenAI; Replicate does not publish a price per image. complexity as in Sunburst 2.6. GIF output exists on the model but image-studio does not handle it yet."
 images_field = "input_images"
 images_kind = "list"
 images_max = 16
@@ -104,7 +106,7 @@ transparent_value = "transparent"
 [sunburst]
 slug = "openai/gpt-image-2.5-sunburst"
 label = "OpenAI GPT Image 2.5 Sunburst: highest-ranked for editing from several images"
-notes = "Measured 23 Oct 2026 at quality low: about 12 s at 1k, 14 s at 2k, 20 s at 4k (3840x2160), 35 s with 16 reference images. Outputs carry C2PA Content Credentials. Edits redraw the whole image (blurred change about 12 on a simple colour change). Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): at quality low, face and pose kept, backdrop white, but the cream sleeve by the bottle turned green too."
+notes = "Released 8 Sep 2026 (OpenAI). The quality-first model of GPT Image 2.5; Flare and Sunburst share OpenAI's token rates. Replicate does not publish a price per image."
 images_field = "input_images"
 images_kind = "list"
 images_max = 16
@@ -134,7 +136,7 @@ transparent_value = "transparent"
 [flare]
 slug = "openai/gpt-image-2.5-flare"
 label = "OpenAI GPT Image 2.5 Flare: faster sibling of Sunburst, same inputs"
-notes = "Measured 23 Oct 2026 at quality low: about 9 to 12 s; 9:16 at 2k gives 1152x2048. C2PA present. Edits redraw the whole image (blurred change about 13). Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): at quality low, face and pose kept, backdrop white, but the cream sleeve by the bottle turned green too."
+notes = "Released 8 Sep 2026 (OpenAI). The faster model of GPT Image 2.5 (Replicate page); Flare and Sunburst share OpenAI's token rates. Replicate does not publish a price per image."
 images_field = "input_images"
 images_kind = "list"
 images_max = 16
@@ -164,9 +166,9 @@ transparent_value = "transparent"
 [gpt-image-2]
 slug = "openai/gpt-image-2"
 label = "OpenAI GPT Image 2"
-notes = "Measured 23 Oct 2026 at quality low: about 12 s; 3:2 gives 1536x1024. C2PA present. Edits redraw the whole image (blurred change about 14)."
+notes = "No transparent backgrounds; reference images are always processed at high fidelity (Replicate page). Replicate does not publish a price per image."
 replaced_by = "flare"
-deprecated = "Checked 9 Dec 2026: GPT Image 2.5 Flare (Sep 2026) costs the same or less at every quality and size on OpenAI's published prices, was as fast or faster in our 23 Oct measurements, takes the same 16 references, and adds transparent backgrounds and the xhigh and max qualities. Replicate does not publish either price."
+deprecated = "Checked 9 Dec 2026: on OpenAI's published prices, GPT Image 2.5 Flare (Sep 2026) costs the same or less at every quality and size; it takes the same 16 references and adds transparent backgrounds and the xhigh and max qualities. Replicate does not publish either price."
 images_field = "input_images"
 images_kind = "list"
 images_max = 16
@@ -187,7 +189,7 @@ fixed = { output_format = "png" }
 ["nano-banana-2.1"]
 slug = "google/nano-banana-2.1"
 label = "Google Nano Banana 2.1: 14 references, up to 4K"
-notes = "Measured 23 Oct 2026: about 15 to 24 s; 1K square is 1024x1024, 2K at 3:2 is 2528x1696. C2PA present. Edits keep the layout fairly well (blurred change about 8). Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): face, pose, bottle and sleeve kept, backdrop white."
+notes = "Released 7 Oct 2026 (Google, Gemini 3.6 Flash). Google says it improves visual quality, text rendering, mask-based editing and consistency across repeated edits over Nano Banana 2, keeps up to four characters consistent and up to 10 objects faithful from 14 references, at half Nano Banana 2's API price. On Replicate it also takes google_search and image_search inputs."
 images_field = "image_input"
 images_kind = "list"
 images_max = 14
@@ -199,7 +201,7 @@ fixed = { output_format = "png" }
 ["nano-banana-3"]
 slug = "google/nano-banana-3"
 label = "Google Nano Banana 3: newest Nano Banana, references, up to 4K here (8K on the model)"
-notes = "Released 8 Dec 2026; written from its Replicate page and live schema. Follows Nano Banana 2.1. Quality is its thinking_level: high (the model's default) or minimal (faster, for drafts). Transparent backgrounds (PNG with alpha, or a subject cut out of an input photo) through transparent=true. The model also offers 8K through extra; 8K is not one of image-studio's 1k/2k/4k sizes, but a resolution of 8K set through extra is priced at $0.34 an image. The schema publishes no limit on input images; 14 is assumed from Nano Banana 2.1. Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): at both high and minimal, face, pose, bottle and sleeve kept and the backdrop white; minimal looked as good as high for this edit."
+notes = "Released 8 Dec 2026 (Replicate page and live schema). Follows Nano Banana 2.1. Quality is its thinking_level: high (the model's default) or minimal (faster, for drafts). Transparent backgrounds (PNG with alpha, or a subject cut out of an input photo) through transparent=true. The model also offers 8K through extra; 8K is not one of image-studio's 1k/2k/4k sizes, but a resolution of 8K set through extra is priced at $0.34 an image. The schema publishes no limit on input images; 14 is assumed from Nano Banana 2.1."
 images_field = "image_input"
 images_kind = "list"
 images_max = 14
@@ -215,7 +217,7 @@ price = { "1k" = 0.0336, "2k" = 0.0504, "4k" = 0.1134, "8k" = 0.3402 }   # per o
 [nano-banana-pro]
 slug = "google/nano-banana-pro"
 label = "Google Nano Banana Pro: 14 references, up to 4K"
-notes = "Measured 23 Oct 2026: about 18 to 24 s; 2K at 4:5 is 1856x2304. C2PA present. Edits keep the layout best of the models tested (blurred change about 3). Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): face and pose kept, backdrop white, but the cream sleeve by the bottle turned green too, so the Oct result above is not a lead over Nano Banana 3."
+notes = "Released Nov 2025 (Google, Gemini 3 Pro Image). Replicate page: combines up to 14 images in one composition, keeps up to 5 people consistent, up to 4K, and can use Google Search. Its fallback to another model when busy is switched off here, so another model is never billed."
 images_field = "image_input"
 images_kind = "list"
 images_max = 14
@@ -227,7 +229,7 @@ fixed = { output_format = "png", allow_fallback_model = false }
 [nano-banana-2]
 slug = "google/nano-banana-2"
 label = "Google Nano Banana 2: fast, 14 references, up to 4K"
-notes = "Measured 23 Oct 2026: about 11 to 13 s, also with 14 reference images; 4K at 16:9 is 5504x3072 (about 20 MB). C2PA present. Edits keep the layout well (blurred change about 4). Edit test 10 Dec 2026 (one run, 1k, a real photo of a dog on a pillow and blanket, 'make the pillow and blanket sage green, keep everything else'): face and pose kept, but it also turned the white backdrop green: it changed more than asked."
+notes = "Google: Pro-level visual quality with Flash-level speed and pricing (Replicate page). Up to 14 references; 512 px, 1K, 2K and 4K on the model (image-studio uses 1k to 4k); extra-wide and tall aspects 1:4, 4:1, 1:8 and 8:1. Google is retiring it on its own API in favour of Nano Banana 2.1 (Oct 2026); it still runs on Replicate."
 images_field = "image_input"
 images_kind = "list"
 images_max = 14
@@ -239,7 +241,6 @@ fixed = { output_format = "png" }
 [seedream-5-pro]
 slug = "bytedance/seedream-5-pro"
 label = "ByteDance Seedream 5.0 Pro: 10 references, up to 2K"
-notes = "Measured 23 Oct 2026: the slowest, 44 s for text only and up to 168 s with 10 references, so results usually arrive after the tool call returns. Its 1K is 1408x1408 and 2K at 3:2 is 2448x1632. C2PA present. Edits: blurred change about 7."
 images_field = "image_input"
 images_kind = "list"
 images_max = 10
@@ -251,8 +252,7 @@ price = { "1k" = 0.045, "2k" = 0.09 }
 
 [krea-3]
 slug = "krea/krea-3"
-label = "Krea 3: 8 references, up to 2K; takes a seed, but the same seed did not repeat an image in testing"
-notes = "Measured 23 Oct 2026: fast, about 5 to 17 s (36 s with 8 references); 2k at 16:9 is 2736x1536. No C2PA. The same seed did not repeat an image. Edits redraw heavily (blurred change about 16)."
+label = "Krea 3: 8 references, up to 2K; takes a seed"
 images_field = "images"
 images_kind = "list"
 images_max = 8
@@ -266,7 +266,6 @@ price_per_input_megapixel = 0.02
 [flux-3-image]
 slug = "black-forest-labs/flux-3-image"
 label = "Black Forest Labs FLUX 3 Image: 10 references, up to 4K"
-notes = "Measured 23 Oct 2026: about 21 to 26 s at 1k, 84 s at 4k (4096x4096, about 28 MB); 21:9 at 1k is 1568x672. No C2PA. Edits: blurred change about 6."
 images_field = "images"
 images_kind = "list"
 images_max = 10
@@ -280,7 +279,7 @@ fixed = { output_format = "png" }
 [grok-imagine-2]
 slug = "xai/grok-imagine-image-2"
 label = "xAI Grok Imagine Image 2.0: one input image, up to 2K"
-notes = "Measured 23 Oct 2026: about 12 s at 1k; 2k at 16:9 is 2816x1584. No C2PA. Its image input rejects Replicate file links, so images go inline (fixed after the test; image input not yet re-tested live)."
+notes = "Its image input rejects Replicate file links, so image-studio sends images inline."
 images_field = "image"
 images_kind = "single"
 images_max = 1
@@ -314,13 +313,13 @@ price_per_input_image = 0.01
 # marked free_trial = true (so is topaz): a new account with no card can run them a limited number of times. Tested
 # 4 Dec 2026 on a new account: flux-dev and topaz ran through the API without billing; a model outside the collection
 # (sunburst) was refused with 402 Payment Required. google/imagen-4, also listed there, answered 410 Gone (retired).
-# Written 4 Dec 2026 from each model's llms.txt and checked against the live schemas. Not measured yet.
+# Written 4 Dec 2026 from each model's llms.txt and checked against the live schemas.
 
 [flux-kontext-pro]
 slug = "black-forest-labs/flux-kontext-pro"
 free_trial = true
 label = "Black Forest Labs FLUX.1 Kontext Pro: edits one image from an instruction; free to try on a new Replicate account"
-notes = "Not measured. One input image. With an input image, its safety tolerance is capped at 2 of 6 (from the model page)."
+notes = "One input image. With an input image, its safety tolerance is capped at 2 of 6 (model page)."
 images_field = "input_image"
 images_kind = "single"
 images_max = 1
@@ -333,7 +332,7 @@ fixed = { output_format = "png" }
 slug = "ideogram-ai/ideogram-v3-turbo"
 free_trial = true
 label = "Ideogram 3.0 Turbo: strong at text in images; up to 3 style references; free to try on a new Replicate account"
-notes = "Not measured. Its reference images (style_reference_images, up to 3) steer the style only: it cannot keep a subject's likeness. Its own image and mask inputs are for inpainting and are not used here."
+notes = "Its reference images (style_reference_images, up to 3) steer the style only: it cannot keep a subject's likeness (model page). Its own image and mask inputs are for inpainting and are not used here."
 images_field = "style_reference_images"
 images_kind = "list"
 images_max = 3
@@ -345,7 +344,7 @@ price = { "1k" = 0.03, "2k" = 0.03, "4k" = 0.03 }
 slug = "black-forest-labs/flux-1.1-pro"
 free_trial = true
 label = "Black Forest Labs FLUX1.1 Pro: text to image; one image can guide the composition; free to try on a new Replicate account"
-notes = "Not measured. Its one input (image_prompt, FLUX Redux) guides composition; it does not edit the image or keep a likeness."
+notes = "Its one input (image_prompt, FLUX Redux) guides composition; it does not edit the image or keep a likeness (model page)."
 images_field = "image_prompt"
 images_kind = "single"
 images_max = 1
@@ -357,7 +356,7 @@ fixed = { output_format = "png" }
 slug = "black-forest-labs/flux-dev"
 free_trial = true
 label = "Black Forest Labs FLUX.1 dev: open-weight text to image, up to 4 images per call; free to try on a new Replicate account"
-notes = "Not measured. One input image for image-to-image: the output takes that image's aspect, and prompt_strength (via extra) sets how far it changes. About 1 megapixel."
+notes = "One input image for image-to-image: the output takes that image's aspect, and prompt_strength (via extra) sets how far it changes. About 1 megapixel (model page)."
 images_field = "image"
 images_kind = "single"
 images_max = 1
@@ -375,7 +374,7 @@ slug = "topazlabs/image-upscale"
 free_trial = true
 label = "Topaz Labs image upscale (Gigapixel modes): faithful, up to 6x, priced by output size"
 behaviour = "faithful"
-notes = "Measured 25 Oct 2026: about 15 to 18 s for 2048 px at 2x (4096x4096 PNG). High Fidelity V2 and Standard V2 returned identical pixels on two images, so on Replicate the mode may make no difference. Raw change from the source about 2 to 3 (faithful). Face enhancement (generative) is switched off here; turn it on through extra. Price per Replicate's table: one unit ($0.05) up to 24 MP."
+notes = "Price per Replicate's table: one unit ($0.05) up to 24 MP. Face enhancement (generative) is switched off here; turn it on through extra."
 images_field = "image"
 images_kind = "single"
 images_max = 1
@@ -394,7 +393,7 @@ kind = "upscale"
 slug = "bria/increase-resolution"
 label = "Bria Increase Resolution: 2x or 4x without regenerating content"
 behaviour = "faithful"
-notes = "Measured 25 Oct 2026: 1024 px at 2x gave 2048x2048 in about 5 s; a 2048 px source came back at 2048x2048 (not enlarged), so its real output limit is about 2048 px a side, not the published 8192. Preserves content (raw change about 3). Price not published on Replicate."
+notes = "Increases resolution without regenerating content (model page). Price not published on Replicate."
 images_field = "image"
 images_kind = "single"
 images_max = 1
@@ -407,7 +406,7 @@ kind = "upscale"
 slug = "recraft-ai/recraft-crisp-upscale"
 label = "Recraft Crisp Upscale: sharper and cleaner, content kept; the model picks the factor"
 behaviour = "faithful"
-notes = "Measured 25 Oct 2026: it aims for 4096 px: 2048 px became 4096x4096 (2x) and 1024 px became 4096x4096 (4x), in about 14 s; returned without metadata (no C2PA). Raw change about 2.4 to 3.4 (faithful). Published (Recraft API docs): inputs 32 to 4096 px a side and up to 16 MP. $0.004 a call from Recraft directly; Replicate's price not published."
+notes = "The model chooses the factor. Published (Recraft API docs): inputs 32 to 4096 px a side and up to 16 MP; $0.004 a call from Recraft directly. Replicate's price not published."
 images_field = "image"
 images_kind = "single"
 images_max = 1
@@ -420,7 +419,7 @@ kind = "upscale"
 slug = "philz1337x/clarity-pro-upscaler"
 label = "Clarity Pro: generative upscaler, creativity -10 (closer to the source) to 10"
 behaviour = "generative"
-notes = "Measured 25 Oct 2026 at creativity -5: 2048 px to 4096x4096 in about 70 s, $0.50 at the published $0.03 per output megapixel; raw change about 3 to 4, the most of the upscalers tested. Output up to 64 MP; its readme points to Crystal when a person's identity must be kept."
+notes = "$0.03 per output megapixel (minimum $0.03); output up to 64 MP. Its readme points to Crystal when a person's identity must be kept."
 images_field = "image"
 images_kind = "single"
 images_max = 1

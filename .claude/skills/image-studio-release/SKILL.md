@@ -22,7 +22,7 @@ Run `uv run python scripts/check_replicate.py`. It bills nothing and prints thre
 
 - Entries whose schema no longer matches. Read the model's page at `https://replicate.com/<slug>/llms.txt` and its live schema, then fix the entry in `models.toml`: field names, value lists, size tables, limits. Update the "read <date>" line at the top of the file.
 - The schema check can't see a retired model: Replicate keeps the page and schema but answers `410 Gone` to every run (google/imagen-4, Dec 2026). If users report a 410, remove the entry.
-- Entries whose latest version changed since the baseline in `replicate-versions.json`. A new version can change behaviour without breaking the schema. Read the page for changes in limits, sizes or price, and update `notes` and `price`. If behaviour matters for a model's `notes` (speed, real output sizes, how much an edit redraws), measure it with one cheap real call. Say what it will cost first and get the maintainer's yes.
+- Entries whose latest version changed since the baseline in `replicate-versions.json`. A new version can change behaviour without breaking the schema. Read the page for changes in limits, sizes or price, and update `notes` and `price`. `notes` carry only what the provider publishes, dated and with its source. Never put our own test results in them: other people's Claude reads these notes and would treat one small test as fact. A live call may still check that an entry works (sizes, limits), but its results stay out of the notes.
 - When a newer model in the same family arrives, check whether it supersedes an older entry: it must be at least as good in every way, price, speed, sizes, aspects, references and options included, with no case where the older one is the better choice. Only then set `replaced_by` and a dated, sourced `deprecated` on the older entry. A deprecated model still runs when named; Claude stops suggesting it. Remove the entry later, in its own release, once nothing needs it.
 - Image models in Replicate's image collections that `models.toml` doesn't have, most-run first. Don't add them all. Propose at most a few, each with a reason (it leads an editing or text-to-image ranking, or it fills a gap such as a faithful upscaler), and add only the ones the maintainer picks. A new entry follows the field guide at the top of `models.toml`.
 
@@ -58,5 +58,5 @@ Then run `uv run python -m studio.server --check`. It needs the token in `.env` 
 ## Rules
 
 - Never commit `.env`, anything in `dev/`, or files with personal paths. `build_extension.sh` checks the bundle, and `git status` shows what will be committed.
-- Keep `models.toml` comments and `notes` factual and dated, and give a source for each limit or price.
+- Keep `models.toml` comments and `notes` factual and dated, and give a source for each limit or price. `notes` hold provider-published facts only, never our own tests.
 - Don't change user-facing behaviour in a patch release.

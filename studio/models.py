@@ -45,7 +45,7 @@ class Model:
     images_inline: bool = False  # send images as data URLs (the model rejects Replicate file URLs, which lack an extension)
     byok_field: str = ""       # input that takes the provider's own API key, if the model has one
     byok_setting: str = ""     # the .env name holding that key
-    notes: str = ""            # measured behaviour, shown in list_models
+    notes: str = ""            # what the provider publishes, shown in list_models (never our own test results)
     free_trial: bool = False   # listed in Replicate's "Try for free" collection: new accounts can run it without billing
     replaced_by: str = ""      # deprecated: the key of the model to use instead; still runs when named
     deprecated: str = ""       # deprecated: why, dated and with a source (also marks a model with no replacement)
@@ -119,7 +119,7 @@ class Model:
                 "price": (f"${self.price_per_output_mp} per output megapixel (minimum ${self.price_min})"
                           if self.price_per_output_mp else
                           {f"up to {mp} MP": usd for mp, usd in self.price_by_output_mp} or None),
-                "measured": self.notes or None,
+                "notes": self.notes or None,
                 "free_trial": FREE_TRIAL_NOTE if self.free_trial and not self.is_deprecated else None,
             }
         return {
@@ -135,7 +135,7 @@ class Model:
             "transparent": bool(self.transparent_field),
             "options_via_extra": self.options or None,
             "known_price_per_image": self.price or None,
-            "measured": self.notes or None,
+            "notes": self.notes or None,
             "free_trial": FREE_TRIAL_NOTE if self.free_trial and not self.is_deprecated else None,
         }
 
