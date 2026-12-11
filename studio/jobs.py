@@ -33,7 +33,7 @@ from .images import difference
 from . import adapters
 from .adapters import REPLICATE, NetworkDown, Permanent, client, fetch_output, output_urls
 
-OUTPUT_ID = re.compile(r"^[a-z0-9][a-z0-9_-]*_\d{8}-\d{6}_(gen|edit|pix|ext|up|crop|trace)_[a-z0-9]{8}_\d{1,2}$")
+OUTPUT_ID = re.compile(r"^[a-z0-9][a-z0-9_-]*_\d{8}-\d{6}_(gen|edit|pix|ext|up|crop|trace|svg)_[a-z0-9]{8}_\d{1,2}$")
 TERMINAL = ("saved", "failed", "canceled", "aborted", "expired")
 FINISHED = ("succeeded", "failed", "canceled", "aborted")  # Replicate statuses that end a prediction
 HEARTBEAT_SECONDS = min(60.0, STALE_MINUTES * 60 / 4)
@@ -123,7 +123,7 @@ def _unanswered(job: dict) -> bool:
 def new_job(spec: dict, repeat: bool) -> str:
     """Record the job before any upload, refusing an identical request that is still in flight or whose
     create request got no answer within the hour (it may exist on Replicate)."""
-    fp = fingerprint(spec["model"].slug, spec["runs"], spec["inputs"])
+    fp = fingerprint(spec["model"].slug, spec["runs"], spec["inputs"] + ([("mask", spec["mask"])] if spec.get("mask") else []))
     with store.locked("new-job"):
         if not repeat:
             hour = store.now() - timedelta(minutes=JOB_LIFETIME_MINUTES)
@@ -178,10 +178,15 @@ async def _submit(job_id: str, spec: dict) -> str:
         if spec["inputs"]:
             fake = [f"https://replicate.delivery/x/{i}.png" for i in range(len(spec["inputs"]))]
             probe[m.images_field] = fake if m.images_kind == "list" else fake[0]
-        models.check_against_schema(m, probe, schema)
+        only = {}
+        for run in spec["runs"]:
+            for name, keys in models.direct_only(m, run, schema).items():
+                only.setdefault(name, {}).update(keys)
+        skip = {k for keys in only.values() for k in keys} | {k for k in probe if k.startswith("_")}
+        models.check_against_schema(m, {k: v for k, v in probe.items() if k not in skip}, schema)
         uploads = []
         async with client() as c:
-            adapter, route_note = await adapters.route(c, m, spec["runs"])
+            adapter, route_note = await adapters.route(c, m, spec["runs"], only)
             for _, ref in spec["inputs"]:
                 exact = bool(spec.get("exact"))  # an upscaler's source goes at its own size
                 uploads.append(await adapter.upload(c, ref.path, full_size=ref.kind == "output" or exact,
@@ -191,6 +196,14 @@ async def _submit(job_id: str, spec: dict) -> str:
                                             max_mp=0 if exact else m.input_max_mp,
                                             exact=exact, max_bytes=m.input_max_bytes))
                 faults.point("after_upload")
+            mask = None
+            if spec.get("mask") is not None:  # sized to the source exactly as it was sent, black and white, PNG
+                from .images import prepare_mask
+                ref = spec["mask"]
+                data = await asyncio.to_thread(prepare_mask, ref.path, tuple(uploads[0]["sent_size"]))
+                digest = store.sha256_bytes(data)
+                mask = {"id": ref.id, "file": str(ref.path), "sent_sha256": digest,
+                        "url": await adapter.store_input(c, data, "mask.png", "image/png", digest)}
         originals = await asyncio.to_thread(lambda: [store.sha256_file(ref.path) for _, ref in spec["inputs"]])
     except Exception as e:
         await asyncio.to_thread(store.update_job, job_id, status="failed", submitted=True,
@@ -204,6 +217,7 @@ async def _submit(job_id: str, spec: dict) -> str:
         "created_at": job["created_at"],
         "model": {"key": m.key, "slug": m.slug},
         "route": {"provider": adapter.name, "provider_model": adapter.entry(m).get("model"), "note": route_note},
+        **({"mask": {k: v for k, v in mask.items() if k != "url"}} if mask else {}),
         "model_inputs": {k: v for k, v in spec["runs"][0].items() if k not in ("prompt", m.byok_field)},
         "inputs": [
             {"n": n, "role": role, "id": ref.id, "kind": ref.kind, "file": str(ref.path), "subject": ref.subject,
@@ -234,11 +248,13 @@ async def _submit(job_id: str, spec: dict) -> str:
                 model_input = dict(run_input)
                 if urls:
                     model_input[m.images_field] = urls if m.images_kind == "list" else urls[0]
+                if mask:
+                    model_input["_mask"] = mask["url"]
                 await asyncio.to_thread(store.update_job, job_id,
                                         append={"attempts": {"run": i, "slug": m.slug, "at": store.now().isoformat()}})
                 faults.point("before_create")
                 try:
-                    pred = await adapter.create(c, m, model_input)
+                    pred = await adapter.create(c, m, model_input, fallback=not only)
                     faults.point("after_create")
                 except Exception as e:
                     uncertain = UNCERTAIN in str(e)
@@ -483,8 +499,11 @@ def already_done(job_id: str) -> dict | None:
 def save_prediction(job_id: str, idx: int, pred: dict, blobs: list[bytes]) -> None:
     pid = pred["id"]
     # decode everything first, so an unreadable image leaves no half-saved prediction behind
-    images = []
+    images, svgs = [], []
     for data in blobs:
+        if data[:512].lstrip().startswith((b"<svg", b"<?xml")) and b"<svg" in data[:4096]:
+            svgs.append(data)  # an editable SVG (layered SVG from a direct route), kept beside its PNG preview
+            continue
         try:
             im = PILImage.open(io.BytesIO(data))
             im.load()
@@ -498,6 +517,11 @@ def save_prediction(job_id: str, idx: int, pred: dict, blobs: list[bytes]) -> No
             im.save(buf, "PNG")
             data = buf.getvalue()
         images.append((data, im.width, im.height))
+    if svgs and not images:
+        with store.locked(f"save-{job_id}"):
+            store.update_job(job_id, prediction_updates={pid: {"status": "failed",
+                             "error": "output is not a readable raster image (an SVG with no PNG preview)"}})
+        return
     with store.locked(f"save-{job_id}"):  # one writer per job across processes
         job = store.jobs()[job_id]
         if (job.get("prediction_status") or {}).get(pid, {}).get("status") == "saved":
@@ -525,8 +549,18 @@ def save_prediction(job_id: str, idx: int, pred: dict, blobs: list[bytes]) -> No
                                **{k: pred[k] for k in ("provider", "provider_model", "replicate_id", "fallback")
                                   if pred.get(k)}},
             }
-            if len(images) > per:
+            if (rec.get("settings") or {}).get("output") == "layers":
+                record["layer"] = {"n": k + 1, "of": len(images), "background": k == 0}
+            elif len(images) > per:
                 record["note"] = f"the model returned {len(images)} images where {per} were requested"
+            if svgs and k == 0:  # the SVG belongs with the first image, its flattened preview
+                for n, svg in enumerate(svgs, 1):  # same fields as the trace tool's SVGs
+                    path = png.with_name(f"{oid}{'' if n == 1 else f'-{n}'}.svg")
+                    store.atomic_write(path, svg)
+                    if n == 1:
+                        record.update(svg=str(path), svg_bytes=len(svg))
+                    else:
+                        record.setdefault("svg_more", []).append(str(path))
             if parent_file and Path(parent_file).exists():
                 try:
                     from .images import image_size

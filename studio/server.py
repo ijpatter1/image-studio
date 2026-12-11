@@ -117,6 +117,8 @@ def _report(result: dict, warnings: list[str] | None = None) -> list:
         rec = store.load_json(Path(o["path"]).with_suffix(".json"), {})
         inputs = inputs or _numbering(rec.get("inputs", []))
         item = {"label": str(i), "id": o["id"], "file": str(o["path"]), "size": f"{rec.get('width')}x{rec.get('height')}"}
+        if rec.get("svg"):
+            item["svg"] = rec["svg"]
         if rec.get("kind") == "up":
             item["fitted_copy"] = rec.get("fitted")
             if rec.get("note"):
@@ -219,7 +221,7 @@ def _edit_depth(ref: library.Ref) -> int:
     while ref.kind == "output" and ref.id not in seen:
         seen.add(ref.id)
         rec = store.load_json(ref.path.with_suffix(".json"), {})
-        if rec.get("kind") not in ("edit", "pix", "ext", "up", "crop", "trace") or not rec.get("parent"):
+        if rec.get("kind") not in ("edit", "pix", "ext", "up", "crop", "trace", "svg") or not rec.get("parent"):
             break
         depth += rec.get("kind") == "edit"  # snapping to a grid or upscaling is not counted as a redraw
         parent = jobs.find_output(rec["parent"])
@@ -308,7 +310,8 @@ async def _launch(t0: float, p, m, inputs: list[tuple[str, library.Ref]], reques
                   resolution: str, quality: str | None, count: int, seed: int | None, extra: dict | None,
                   slot: str | None, label: str | None, parent: library.Ref | None, confirm: bool,
                   wait_seconds: float, warnings: list[str], repeat: bool = False,
-                  describe: bool | list[str] = True, transparent: bool = False) -> list:
+                  describe: bool | list[str] = True, transparent: bool = False, output: str = "image",
+                  mask: library.Ref | None = None) -> list:
     inputs = prompts.order_inputs(inputs)
     pending: list[tuple] = []  # reminders count as given only if this call starts a job
     if p.root:
@@ -336,13 +339,13 @@ async def _launch(t0: float, p, m, inputs: list[tuple[str, library.Ref]], reques
                              f"{', '.join(m.aspects(asked))}.")
         warnings.append(fitted)
     runs, notes = models.build_inputs(m, prompt, len(inputs), aspect, resolution, quality, count, seed, extra,
-                                      transparent)
+                                      transparent, output, mask is not None)
     warnings += notes
     cost = await asyncio.to_thread(_check_spend, p, m, runs, resolution, len(inputs), confirm)
     folder = p.slot_folder(slot)
     scope = folder.name if p.root else "img"
     kind = "edit" if editing else "gen"
-    spec = {"model": m, "runs": runs, "inputs": inputs, "folder": folder, "scope": scope, "kind": kind,
+    spec = {"model": m, "runs": runs, "inputs": inputs, "folder": folder, "scope": scope, "kind": kind, "mask": mask,
             "background": None if transparent else p.background(),  # transparent work keeps its inputs' alpha
             "record": {"project": p.name, "project_root": str(p.root) if p.root else None,
                        "slot": folder.name if p.root else None, "kind": kind, "label": label, "request": request,
@@ -351,7 +354,8 @@ async def _launch(t0: float, p, m, inputs: list[tuple[str, library.Ref]], reques
                        "parent": parent.id if parent else None, "parent_file": str(parent.path) if parent else None,
                        "estimated_cost": cost, "cost_note": models.cost_note(m, cost),
                        "settings": {"model": m.key, "aspect": aspect, "resolution": resolution, "quality": quality,
-                                    "count": count, "seed": seed, "transparent": transparent}}}
+                                    "count": count, "seed": seed, "transparent": transparent, "output": output,
+                                    "mask": mask.id if mask else None}}}
     job_id = await asyncio.to_thread(jobs.new_job, spec, repeat)
     for key in pending:  # only reminders that went out with a job that started count as given
         _WARNED[key] = time.time()
@@ -446,6 +450,11 @@ async def generate(
                   "example with pose photos shot the same day); a list of subject names keeps only those.")] = True,
     transparent: Annotated[bool, Field(description="A transparent background (PNG with alpha), or a subject cut out of an "
                   "input photo. Only models with transparent in list_models; inputs keep their own transparency.")] = False,
+    output: Annotated[Literal["image", "svg", "layers"], Field(description="image: a normal picture. svg: also an "
+                  "editable layered SVG (named layers, live text) saved beside the PNG, for removing or recolouring "
+                  "groups of elements (svg_layers). layers: the picture split into a filled-in background plus one "
+                  "transparent PNG per group of elements, each saved as its own output. svg and layers need a model "
+                  "with that feature (list_models) and its direct route; they never fall back to Replicate.")] = "image",
     extra: Annotated[dict | None, Field(description="Model-specific inputs passed through as is (checked against the model's schema).")] = None,
     confirm: Annotated[bool, Field(description="Go ahead past a count, cost, daily or size guard.")] = False,
     repeat: Annotated[bool, Field(description="Run it even though an identical request is still running or may exist "
@@ -468,7 +477,7 @@ async def generate(
     p, subj, m, ins, warns = await asyncio.to_thread(prepare)
     return await _launch(t0, p, m, ins, request, subj, list(subjects), False, use_briefs, placeholders, aspect,
                          resolution, quality, count, seed, extra, slot, label, None, confirm, wait_seconds, warns, repeat,
-                         describe_subjects, transparent)
+                         describe_subjects, transparent, output)
 
 
 def _legacy_aspect_resolution(m, rec: dict) -> tuple[str, str]:
@@ -506,6 +515,15 @@ async def edit(
     quality: str | None = None,
     transparent: Annotated[bool | None, Field(description="A transparent background (PNG with alpha), as in generate. "
                   "Omit to keep the source's setting.")] = None,
+    output: Annotated[Literal["image", "svg", "layers"], Field(description="image: a normal picture. svg: also an "
+                  "editable layered SVG (named layers, live text) saved beside the PNG, for removing or recolouring "
+                  "groups of elements (svg_layers). layers: the picture split into a filled-in background plus one "
+                  "transparent PNG per group of elements, each saved as its own output. svg and layers need a model "
+                  "with that feature (list_models) and its direct route; they never fall back to Replicate.")] = "image",
+    mask: Annotated[str | None, Field(description="A mask image (an output id, a reference id or a file path): white "
+                  "where the image may change, black where it must stay exactly as it is. It is resized to the source. "
+                  "Needs a model with the mask feature (list_models) and its direct route.")] = None,
+    extra: Annotated[dict | None, Field(description="Model-specific inputs passed through as is (checked against the model's schema).")] = None,
     count: Annotated[int, Field(ge=1, le=10)] = 1,
     label: str | None = None,
     confirm: Annotated[bool, Field(description="Go ahead past the edit-depth, count, cost, daily or size guard.")] = False,
@@ -543,7 +561,7 @@ async def edit(
                              "editor, or pass confirm=true.")
         rec_model = rec.get("model")
         rec_key = rec_model.get("key") if isinstance(rec_model, dict) else rec_model
-        if rec.get("kind") in ("pix", "ext", "up", "crop", "trace"):
+        if rec.get("kind") in ("pix", "ext", "up", "crop", "trace", "svg"):
             rec_key = None  # not made by an image model; edit with the project's default model
         m, dep = models.choose_model(model, rec_key, p.default_model)
         settings = rec.get("settings") or {}
@@ -568,13 +586,17 @@ async def edit(
         src.shows = (list(source_shows) if source_shows is not None
                      else [s for s in rec.get("subjects", []) if s in subj] or list(src.shows))
         extra_ins, w2 = _inputs_from(p, subj, inputs, None)
-        return p, subj, m, src, [("source", src)] + extra_ins, warns + w2, a, r, q, t, rec
+        mask_ref = None
+        if mask:
+            mpath = jobs.find_output(mask)
+            mask_ref = (library.Ref(id=mask, path=mpath, role="other", kind="output") if mpath else _resolve(mask, p))
+        return p, subj, m, src, [("source", src)] + extra_ins, warns + w2, a, r, q, t, rec, mask_ref
 
-    p, subj, m, src, ins, warns, a, r, q, t, rec = await asyncio.to_thread(prepare)
+    p, subj, m, src, ins, warns, a, r, q, t, rec, mask_ref = await asyncio.to_thread(prepare)
     extra_subj = [] if source_shows == [] else list(rec.get("subjects") or [])
     return await _launch(t0, p, m, ins, instructions, subj, extra_subj, True, True, False, a,
-                         r, q, count, None, None, slot or rec.get("slot"), label, src, confirm, wait_seconds, warns, repeat,
-                         describe_subjects, t)
+                         r, q, count, None, extra, slot or rec.get("slot"), label, src, confirm, wait_seconds, warns, repeat,
+                         describe_subjects, t, output, mask_ref)
 
 
 def _inherited_review(rec: dict) -> dict | None:
@@ -1122,6 +1144,56 @@ async def pixelate(
         info.update({"colours_used": len(used), "colours": [f"#{r:02X}{g:02X}{b:02X}" for r, g, b in used],
                      "notes": notes or None, "shown": "enlarged with hard edges; the file is at native grid size"})
         return [_text(info), images.preview(png, 512)]
+    return await asyncio.to_thread(run)
+
+
+@mcp.tool()
+async def svg_layers(
+    source: Annotated[str, Field(description="An output that carries an SVG: one made with output='svg', a named trace, or an earlier svg_layers result.")],
+    remove: Annotated[list[str] | None, Field(description="Layers to take out, by name or number. A name also matches layers whose name starts with it as a word, so 'dots' takes out 'dots-red' and 'dots-green'.")] = None,
+    keep: Annotated[list[str] | None, Field(description="Instead of remove: the only layers to keep.")] = None,
+    label: str | None = None,
+) -> list:
+    """List the layers of an output's SVG, or save a copy without some of them. Without remove or keep, it lists
+    each top-level layer with its number, name, what it holds and any text, and changes nothing. With them, it
+    writes the new SVG beside a PNG drawn from it as a new output (kind svg, linked to its source), so a whole group
+    of elements, such as every dot, comes out in one call with nothing else redrawn. Free: no model runs."""
+    from . import svg_layers as sl
+    from . import trace as tr
+
+    def run():
+        out_path = jobs.find_output(source)
+        rec = store.load_json(out_path.with_suffix(".json"), {}) if out_path else {}
+        svg_file = Path(rec["svg"]) if rec.get("svg") else None
+        if not svg_file or not svg_file.is_file():
+            raise ValueError(f"{source} carries no SVG. Make one with generate or edit and output='svg' (a model with "
+                             "the svg feature), or with trace.")
+        text = svg_file.read_text(encoding="utf-8")
+        if not remove and not keep:
+            _, _, found = sl.layers(text)
+            return [_text({"id": source, "svg": str(svg_file), "layers": sl.public(found),
+                           "next": "Pass remove=[names or numbers] (or keep=[...]) to save a copy without them."})]
+        svg, gone, kept = sl.without(text, remove, keep)
+        w, h = rec.get("width") or 1024, rec.get("height") or 1024
+        drawn = tr.render(svg, w, h)
+        buf = io.BytesIO()
+        drawn.save(buf, "PNG")
+        p = _record_project(rec)
+        folder = out_path.parent
+        new = {"project": p.name, "project_root": str(p.root) if p.root else None, "slot": rec.get("slot"),
+               "label": label, "parent": source, "parent_file": str(out_path), "subjects": rec.get("subjects", []),
+               "request": "svg_layers: remove " + ", ".join(gone), "prompt": None,
+               "model": {"key": "svg_layers", "slug": "local"}, "estimated_cost": 0.0,
+               "settings": {"removed": gone, "kept": kept},
+               "inputs": [{"n": 1, "role": "source", "id": source, "file": str(out_path)}]}
+        oid, png = jobs.save_derived(buf.getvalue(), w, h, folder, folder.name if p.root else "img", new, kind="svg")
+        svg_path = png.with_suffix(".svg")
+        store.atomic_write(svg_path, svg.encode("utf-8"))
+        jobs.add_to_record(oid, {"svg": str(svg_path), "svg_bytes": len(svg.encode("utf-8")),
+                                 "svg_sha256": store.sha256_bytes(svg.encode("utf-8"))})
+        return [_text({"id": oid, "png": str(png), "svg": str(svg_path), "removed": gone, "kept": kept,
+                       "parent": source}), preview(png)]
+
     return await asyncio.to_thread(run)
 
 

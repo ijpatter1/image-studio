@@ -165,7 +165,9 @@ class Adapter:
         return {"url": url, "sent_sha256": digest, "sent_size": list(size), "sent_format": ctype}
 
     # -- predictions
-    async def create(self, c: httpx.AsyncClient, m, model_input: dict) -> dict:
+    async def create(self, c: httpx.AsyncClient, m, model_input: dict, fallback: bool = True) -> dict:
+        """Start one prediction. fallback=False: a direct adapter never hands this run to Replicate (it uses
+        inputs only the direct route has)."""
         raise NotImplementedError
 
     async def get(self, c: httpx.AsyncClient, prediction_id: str, attempts: int = 6) -> dict | None:
@@ -239,18 +241,18 @@ class SyncAdapter(Adapter):
             await asyncio.to_thread(store.atomic_write, p, data)
         return local_ref(rel)
 
-    async def create(self, c, m, model_input: dict) -> dict:
+    async def create(self, c, m, model_input: dict, fallback: bool = True) -> dict:
         pid = f"{self.id_prefix}{secrets.token_hex(8)}"
         shown = {k: v for k, v in model_input.items() if not str(k).endswith("api_key")}
         rec = await asyncio.to_thread(self._update, pid, id=pid, status="starting", model=m.slug,
                                       provider=self.name, provider_model=self.entry(m).get("model"),
                                       created_at=store.now().isoformat(), owner=os.getpid(), input=shown)
-        task = asyncio.get_running_loop().create_task(self._work(pid, m, model_input))
+        task = asyncio.get_running_loop().create_task(self._work(pid, m, model_input, fallback))
         TASKS[pid] = task
         task.add_done_callback(lambda t: TASKS.pop(pid, None))
         return self._as_prediction(rec)
 
-    async def _work(self, pid: str, m, model_input: dict) -> None:
+    async def _work(self, pid: str, m, model_input: dict, fallback: bool = True) -> None:
         from . import REPLICATE  # the primary, imported here because it imports this module
         await asyncio.to_thread(self._update, pid, status="processing")
         started = time.monotonic()
@@ -268,6 +270,11 @@ class SyncAdapter(Adapter):
                                     completed_at=store.now().isoformat(),
                                     metrics={"predict_time": round(time.monotonic() - started, 1), **metrics})
         except Refused as e:
+            if not fallback:
+                await asyncio.to_thread(self._update, pid, status="failed", completed_at=store.now().isoformat(),
+                                        error=f"{self.name} refused it ({e}); it uses inputs only the direct route "
+                                              "has, so it was not sent to Replicate. Nothing was billed.")
+                return
             log.warning("%s refused %s (%s); running it on Replicate", self.name, pid, e)
             try:
                 async with client() as c:

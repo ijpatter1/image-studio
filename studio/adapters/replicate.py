@@ -47,7 +47,7 @@ class ReplicateAdapter(Adapter):
         await asyncio.to_thread(store.remember_upload, digest, body["urls"]["get"], expires)
         return body["urls"]["get"]
 
-    async def create(self, c: httpx.AsyncClient, m, model_input: dict) -> dict:
+    async def create(self, c: httpx.AsyncClient, m, model_input: dict, fallback: bool = True) -> dict:
         """Never retried: if a request reached Replicate, a retry would create and bill a second prediction."""
         slug = m if isinstance(m, str) else m.slug
         try:

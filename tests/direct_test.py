@@ -60,11 +60,25 @@ async def gemini_generate(req: Request):
     size = {"1K": 1024, "2K": 2048, "4K": 4096}[body["generationConfig"].get("imageConfig", {}).get("imageSize", "1K")]
     transparent = body["generationConfig"].get("imageConfig", {}).get("background") == "TRANSPARENT"
     data = rgba_png(size, size) if transparent else fake.png_bytes(size, size)
+    task = body["generationConfig"].get("imageConfig", {}).get("task")
+    if task == "SVG_LAYERING":  # an editable SVG as text, then the PNG preview
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">'
+               '<g id="background"><rect width="64" height="64" fill="#fff"/></g>'
+               '<g id="dots-red"><circle cx="10" cy="10" r="3" fill="red"/></g>'
+               '<g id="dots-green"><circle cx="30" cy="30" r="3" fill="green"/></g>'
+               '<g id="candy-canes"><path d="M40 50 L40 20" stroke="red" stroke-width="4"/></g>'
+               '<g id="title"><text x="5" y="60">Joy</text></g></svg>')
+        extra = [{"text": svg}]
+    elif "Decompose the layers" in prompt:  # a background then transparent layers
+        extra = [{"inlineData": {"mimeType": "image/png", "data": base64.b64encode(rgba_png(size, size)).decode()}}
+                 for _ in range(2)]
+    else:
+        extra = []
     thought = {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(fake.png_bytes(8, 8)).decode()},
                "thought": True}
     return JSONResponse({"candidates": [{"finishReason": "STOP", "content": {"parts": [
         {"text": "Here it is."}, thought,
-        {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(data).decode()}}]}}],
+        {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(data).decode()}}, *extra]}}],
         "usageMetadata": {"promptTokenCount": 12, "candidatesTokenCount": 1120, "totalTokenCount": 1132}})
 
 
@@ -179,7 +193,76 @@ async def main():
         check(r.get("status") == "failed" and "SAFETY" in json.dumps(r) and len(S["bodies"]) == before,
               f"a blocked prompt fails with Google's reason ({r.get('problems')})")
 
-        # 7. models without a direct route are untouched
+        # 7. features: a layered SVG, saved beside its PNG preview
+        res = await s.call_tool("generate", {"request": "A holiday pattern.", "model": "nano-banana-3", "output": "svg"})
+        r = text(res) if not res.isError else {}
+        cfg = G["bodies"][-1]["body"]["generationConfig"]["imageConfig"]
+        out = (r.get("outputs") or [{}])[0]
+        rec = record(out) if out.get("file") else {}
+        check(not res.isError and cfg.get("task") == "SVG_LAYERING" and rec.get("svg", "").endswith(".svg")
+              and Path(rec["svg"]).read_text().startswith("<svg") and out.get("svg"),
+              f"output='svg' asks Google for SVG_LAYERING and saves the SVG beside the PNG ({err(res)[:300]})")
+        svg_id = out.get("id")
+
+        # 8. svg_layers lists the layers, then takes out a group by its prefix
+        listed = text(await s.call_tool("svg_layers", {"source": svg_id}))
+        names = [x["name"] for x in listed["layers"]]
+        check([x["n"] for x in listed["layers"]] == [1, 2, 3, 4, 5] and names == ["background", "dots-red", "dots-green", "candy-canes", "title"]
+              and any(x.get("text") == ["Joy"] for x in listed["layers"]),
+              f"svg_layers lists the named layers and their text ({listed['layers']})")
+        res = await s.call_tool("svg_layers", {"source": svg_id, "remove": ["dots"], "label": "no dots"})
+        r = text(res) if not res.isError else {}
+        left = Path(r.get("svg", "/nonexistent")).read_text() if r.get("svg") else ""
+        check(not res.isError and sorted(r["removed"]) == ["dots-green", "dots-red"] and "circle" not in left
+              and "candy-canes" in left and Path(r["png"]).is_file() and r["id"].split("_")[2] == "svg",
+              f"remove=['dots'] takes out every dots layer and keeps the rest, as a new svg output ({err(res)[:300]})")
+        again = text(await s.call_tool("svg_layers", {"source": r["id"]}))
+        check([x["name"] for x in again["layers"]] == ["background", "candy-canes", "title"],
+              "the copy can be listed and cut again")
+
+        # 9. layers: a background and transparent layers, one output each
+        res = await s.call_tool("generate", {"request": "A sticker sheet.", "model": "nano-banana-3",
+                                             "output": "layers"})
+        r = text(res) if not res.isError else {}
+        outs = r.get("outputs") or []
+        recs = [record(o) for o in outs]
+        check(not res.isError and len(outs) == 3 and [x.get("layer", {}).get("n") for x in recs] == [1, 2, 3]
+              and recs[0]["layer"].get("background") and not recs[1]["layer"].get("background"),
+              f"output='layers' saves each layer as its own output, the background first ({err(res)[:300]})")
+
+        # 10. a mask edit: the base, then the mask, each marked
+        mask = home / "mask.png"
+        mi = PILImage.new("L", (64, 64), 0)
+        mi.paste(255, (16, 16, 48, 48))
+        mi.save(mask)
+        res = await s.call_tool("edit", {"source": svg_id, "instructions": "Replace the dot with a star.",
+                                         "mask": str(mask)})
+        parts = G["bodies"][-1]["body"]["contents"][0]["parts"]
+        kinds = [p.get("imageMetadata", {}).get("referenceType") for p in parts if "inlineData" in p]
+        mp = next((p for p in parts if p.get("imageMetadata", {}).get("referenceType") == "MASK"), None)
+        sent = PILImage.open(io.BytesIO(base64.b64decode(mp["inlineData"]["data"]))) if mp else None
+        check(not res.isError and kinds[:2] == ["BASE_IMAGE", "MASK"] and sent is not None
+              and set(sent.convert("L").getdata()) <= {0, 255},
+              f"a mask edit sends the source as BASE_IMAGE and a pure black and white mask as MASK ({err(res)[:300]})")
+
+        # 11. a feature run never falls back: Replicate has no such feature
+        before = len(S["bodies"])
+        res = await s.call_tool("generate", {"request": "OVERLOADED pattern.", "model": "nano-banana-3",
+                                             "output": "svg"})
+        r = text(res) if not res.isError else {}
+        if not res.isError and r.get("status") not in ("failed",):
+            res, r = await fake.collect(s, r.get("job_id"), want=("failed",))
+        check(len(S["bodies"]) == before and (res.isError or r.get("status") == "failed"),
+              f"a refused feature run fails instead of going to Replicate ({err(res)[:200] or r.get('problems')})")
+
+        # 12. a model without the feature is refused before anything is sent
+        before, before_g = len(S["bodies"]), len(G["bodies"])
+        res = await s.call_tool("generate", {"request": "A pattern.", "model": "nano-banana-pro", "output": "svg"})
+        check(res.isError and "nano-banana-3" in err(res) and len(S["bodies"]) == before
+              and len(G["bodies"]) == before_g,
+              f"a model with no svg route is refused and the error names one that has it ({err(res)[:200]})")
+
+        # 13. models without a direct route are untouched
         before_g = len(G["bodies"])
         res = await s.call_tool("generate", {"request": "A diagram.", "model": "sunburst"})
         check(not res.isError and len(G["bodies"]) == before_g and S["bodies"][-1]["slug"].startswith("openai/"),
@@ -202,6 +285,11 @@ async def main():
         check("GEMINI_API_KEY" in info["direct_routes"]["google"]["state"]
               and S["bodies"][-1]["slug"] == "google/nano-banana-3" and "GEMINI_API_KEY" in (r.get("route") or ""),
               f"without a key everything runs on Replicate, and studio_info says why ({r.get('route')})")
+        before = len(S["bodies"])
+        res = await s.call_tool("generate", {"request": "A pattern.", "model": "nano-banana-3", "output": "svg"})
+        check(res.isError and "GEMINI_API_KEY" in err(res) and "Nothing was sent" in err(res)
+              and len(S["bodies"]) == before,
+              f"a feature with no key is refused, says why, and sends nothing ({err(res)[:200]})")
     await session(home, no_key, key="")
 
     shutil.rmtree(home)

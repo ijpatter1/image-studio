@@ -31,12 +31,15 @@ def for_prediction(prediction_id: str) -> Adapter:
     return REPLICATE
 
 
-async def route(c, m, runs: list[dict]) -> tuple[Adapter, str | None]:
-    """The adapter a job's runs go to, and a note when a direct route exists but is not used."""
+async def route(c, m, runs: list[dict], only: dict | None = None) -> tuple[Adapter, str | None]:
+    """The adapter a job's runs go to, and a note when a direct route exists but is not used. `only` names the
+    providers whose direct-only inputs the runs use (layered SVG, a thinking level Replicate lacks...): those runs
+    must go direct, so a route that is not available raises before anything is uploaded or billed."""
     if not m.direct:
         return REPLICATE, None
     notes = []
-    for name in m.direct:
+    names = list(only) if only else list(m.direct)
+    for name in names:
         a = DIRECT.get(name)
         if a is None:
             notes.append(f"{name}: this version has no adapter for it")
@@ -52,6 +55,10 @@ async def route(c, m, runs: list[dict]) -> tuple[Adapter, str | None]:
             notes.append(f"{name}: {why}")
             continue
         return a, None
+    if only:
+        wanted = ", ".join(f"{k.lstrip('_')}={'a mask' if k == '_mask' else repr(v)}" for keys in only.values() for k, v in keys.items())
+        raise ValueError(f"{wanted} exists only on {m.key}'s direct route, which is not available ("
+                         + "; ".join(notes) + "). Nothing was sent or billed.")
     return REPLICATE, "Ran on Replicate, not direct (" + "; ".join(notes) + ")."
 
 

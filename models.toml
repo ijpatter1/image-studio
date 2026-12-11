@@ -44,7 +44,10 @@
 #                     provider's own model id, defaults = inputs (in this entry's Replicate names) sent when a run
 #                     leaves them out, so a direct run matches Replicate's defaults }. A run goes direct only when
 #                     the provider's key is set and every input can be translated; otherwise, or when the provider
-#                     refuses before doing any work, it runs on Replicate (studio/adapters).
+#                     refuses before doing any work, it runs on Replicate (studio/adapters). options = inputs only
+#                     the direct route has, with their allowed values (set through extra); a run using one goes
+#                     direct or not at all, never to Replicate. features = shared direct-only abilities the
+#                     tools expose the same way for every model (svg, layers, mask; see FEATURES in studio/models.py).
 
 ["sunburst-2.6"]
 slug = "openai/gpt-image-2.6-sunburst"
@@ -219,7 +222,7 @@ quality_values = ["high", "minimal"]
 transparent_field = "transparent_background"
 fixed = { output_format = "png" }
 price = { "1k" = 0.0336, "2k" = 0.0504, "4k" = 0.1134, "8k" = 0.3402 }   # per output image, Replicate model page 8 Dec 2026
-direct.google = { model = "gemini-nano-banana-3", defaults = { thinking_level = "high" } }   # Google defaults to medium; Replicate to high
+direct.google = { model = "gemini-nano-banana-3", defaults = { thinking_level = "high" }, features = ["svg", "layers", "mask"], options = { task = ["svg_layering", "upscale"], thinking_level = ["medium"] } }   # Google defaults to medium; Replicate to high
 
 [nano-banana-pro]
 slug = "google/nano-banana-pro"
