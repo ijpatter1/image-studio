@@ -758,8 +758,8 @@ check(raises(lambda: images.fit_exact(src, (10, 10), None, "heavy"), "none or li
 # ---------------------------------------------------------------- billing and retired models
 import asyncio as _aio  # noqa: E402
 import httpx as _hx  # noqa: E402
-from studio import replicate as _rep  # noqa: E402
-from studio.replicate import Permanent as _Perm  # noqa: E402
+from studio.adapters import replicate as _rep  # noqa: E402
+from studio.adapters import Permanent as _Perm  # noqa: E402
 
 def _create_with(status, body):
     async def go():
@@ -768,7 +768,7 @@ def _create_with(status, body):
             old = _rep.TOKEN
             _rep.TOKEN = "r8_test"
             try:
-                return await _rep.create_prediction(c, "openai/gpt-image-2.5-sunburst", {"prompt": "x"})
+                return await _rep.ReplicateAdapter().create(c, "openai/gpt-image-2.5-sunburst", {"prompt": "x"})
             finally:
                 _rep.TOKEN = old
     return _aio.run(go())

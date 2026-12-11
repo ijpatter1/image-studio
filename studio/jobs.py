@@ -30,8 +30,8 @@ from . import store
 from . import faults
 from .config import CREATE_TIMEOUT, JOB_LIFETIME_MINUTES, OUTPUT_DIR, POLL_SECONDS, RETRY_BASE, STALE_MINUTES, log
 from .images import difference
-from .replicate import (NetworkDown, Permanent, client, create_prediction, fetch_output, get_prediction,
-                        output_urls, recent_predictions, upload)
+from . import adapters
+from .adapters import REPLICATE, NetworkDown, Permanent, client, fetch_output, output_urls
 
 OUTPUT_ID = re.compile(r"^[a-z0-9][a-z0-9_-]*_\d{8}-\d{6}_(gen|edit|pix|ext|up|crop|trace)_[a-z0-9]{8}_\d{1,2}$")
 TERMINAL = ("saved", "failed", "canceled", "aborted", "expired")
@@ -170,7 +170,7 @@ async def submit(job_id: str, spec: dict) -> str:
 
 
 async def _submit(job_id: str, spec: dict) -> str:
-    from . import models  # models imports replicate only; imported here to keep module start-up light
+    from . import models  # imported here to keep module start-up light
     m = spec["model"]
     try:
         schema = await models.schema_for(m)
@@ -181,9 +181,10 @@ async def _submit(job_id: str, spec: dict) -> str:
         models.check_against_schema(m, probe, schema)
         uploads = []
         async with client() as c:
+            adapter, route_note = await adapters.route(c, m, spec["runs"])
             for _, ref in spec["inputs"]:
                 exact = bool(spec.get("exact"))  # an upscaler's source goes at its own size
-                uploads.append(await upload(c, ref.path, full_size=ref.kind == "output" or exact,
+                uploads.append(await adapter.upload(c, ref.path, full_size=ref.kind == "output" or exact,
                                             inline=m.images_inline,
                                             background=spec.get("background", "#FFFFFF"),
                                             min_side=0 if exact else m.input_min_side,
@@ -202,6 +203,7 @@ async def _submit(job_id: str, spec: dict) -> str:
         "created_local": job["created_local"],
         "created_at": job["created_at"],
         "model": {"key": m.key, "slug": m.slug},
+        "route": {"provider": adapter.name, "provider_model": adapter.entry(m).get("model"), "note": route_note},
         "model_inputs": {k: v for k, v in spec["runs"][0].items() if k not in ("prompt", m.byok_field)},
         "inputs": [
             {"n": n, "role": role, "id": ref.id, "kind": ref.kind, "file": str(ref.path), "subject": ref.subject,
@@ -219,7 +221,8 @@ async def _submit(job_id: str, spec: dict) -> str:
             if current.get("status") != "uploading":
                 raise RuntimeError(f"Job {job_id} was marked {current.get('status')} by another server process "
                                    "while uploading; nothing was created. Run the request again.")
-            store.update_job(job_id, status="submitting", record=record, input_urls=[u["url"] for u in uploads])
+            store.update_job(job_id, status="submitting", record=record, input_urls=[u["url"] for u in uploads],
+                             provider=adapter.name, route_note=route_note)
 
     await asyncio.to_thread(to_submitting)
     urls = [u["url"] for u in uploads]
@@ -235,7 +238,7 @@ async def _submit(job_id: str, spec: dict) -> str:
                                         append={"attempts": {"run": i, "slug": m.slug, "at": store.now().isoformat()}})
                 faults.point("before_create")
                 try:
-                    pred = await create_prediction(c, m.slug, model_input)
+                    pred = await adapter.create(c, m, model_input)
                     faults.point("after_create")
                 except Exception as e:
                     uncertain = UNCERTAIN in str(e)
@@ -349,6 +352,8 @@ async def run(job_id: str) -> dict:
                 store.update_job(job_id, prediction_updates={pid: fields})
 
     async def handle(c, idx: int, pid: str, pred: dict | None) -> None:
+        if pred and pred.get("fallback"):  # a direct provider refused it and Replicate made it instead
+            await asyncio.to_thread(store.update_job, job_id, fallback=f"{pred['fallback']}; Replicate made it instead")
         if pred is None:
             await asyncio.to_thread(mark, pid, status="expired",
                                     error="Replicate no longer has this prediction (it keeps them about an hour).")
@@ -395,7 +400,7 @@ async def run(job_id: str) -> dict:
             reasons: dict[str, str] = {}
             for idx, pid in pending:
                 try:
-                    pred = await get_prediction(c, pid)
+                    pred = await adapters.for_prediction(pid).get(c, pid)
                     faults.point("after_poll")
                 except NetworkDown as e:
                     problems.append(f"Replicate unreachable: {e}")
@@ -440,6 +445,10 @@ def result(job_id: str) -> dict:
         problems.insert(0, job["error"])
     out = {"job_id": job_id, "status": job.get("status"), "problems": problems or None,
            "outputs": [{"id": o, "path": find_output(o)} for o in job.get("outputs", [])]}
+    if job.get("provider") and job["provider"] != "replicate":
+        out["route"] = job["provider"] + (f" (fell back: {job['fallback']})" if job.get("fallback") else "")
+    elif job.get("route_note"):
+        out["route"] = job["route_note"]
     failed = [s for s in (job.get("prediction_status") or {}).values() if s.get("status") == "failed"]
     if failed:  # providers rarely say which input they rejected; the sizes sent are the first thing to check
         out["inputs_sent"] = [{"n": x.get("n"), "id": x.get("id"), "size": "x".join(map(str, x.get("sent_size") or []))}
@@ -512,7 +521,9 @@ def save_prediction(job_id: str, idx: int, pred: dict, blobs: list[bytes]) -> No
                 "sha256": store.sha256_bytes(data), "width": width, "height": height,
                 "picks": {"concept": False, "final": False}, "reviews": [], "note": "",
                 "prediction": {"id": pid, "version": pred.get("version"), "metrics": pred.get("metrics"),
-                               "created_at": pred.get("created_at"), "completed_at": pred.get("completed_at")},
+                               "created_at": pred.get("created_at"), "completed_at": pred.get("completed_at"),
+                               **{k: pred[k] for k in ("provider", "provider_model", "replicate_id", "fallback")
+                                  if pred.get(k)}},
             }
             if len(images) > per:
                 record["note"] = f"the model returned {len(images)} images where {per} were requested"
@@ -615,7 +626,7 @@ async def orphans() -> dict:
                 and (a.get("uncertain") or store.parse_time(a.get("at")) < settled
                      or j.get("status") not in store.ACTIVE or _stale(j))]
     async with client() as c:
-        recent = await recent_predictions(c, pages=2)
+        recent = await REPLICATE.recent(c, pages=2)
     hour = store.now() - timedelta(hours=1)
     unknown = [p for p in recent if p["id"] not in known and store.parse_time(p.get("created_at")) > hour]
     best: dict[str, tuple[float, dict]] = {}
@@ -647,7 +658,7 @@ async def collect_prediction(job_id: str, prediction_id: str, confirm: bool = Fa
     if not job or not job.get("record"):
         raise ValueError(f"Job {job_id} is unknown or never got as far as creating predictions.")
     async with client() as c:
-        pred = await get_prediction(c, prediction_id, attempts=2)
+        pred = await REPLICATE.get(c, prediction_id, attempts=2)
     if pred is None:
         raise ValueError(f"Replicate has no prediction {prediction_id} (or it expired).")
     if pred.get("model") and pred["model"] != job.get("model"):
