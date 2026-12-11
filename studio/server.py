@@ -22,7 +22,7 @@ from .config import (API, CODE_ROOT, DAILY_MAX_COST, DAILY_MAX_IMAGES, DEFAULT_M
                      LIBRARY_DIR, OUTPUT_DIR, RELEASES_URL, STATE_DIR, TOKEN, TOKEN_SOURCE, UNPRICED_CONFIRM_ABOVE, user_path)
 from . import images
 from .images import contact_sheet, crop, difference, image_size, preview
-from .replicate import headers
+from .adapters.replicate import headers
 
 Role = Literal["auto", "base", "subject", "layout", "style", "prop", "background", "other"]
 Aspect = Literal["1:1", "3:2", "2:3", "4:3", "3:4", "4:5", "5:4", "16:9", "9:16", "21:9", "auto", "match_input_image"]
@@ -45,6 +45,8 @@ class InputRef(BaseModel):
 
 @asynccontextmanager
 async def lifespan(_server):
+    from .adapters.base import prune
+    await asyncio.to_thread(prune)
     jobs.resume_all()
     yield
 
@@ -155,6 +157,8 @@ def _report(result: dict, warnings: list[str] | None = None) -> list:
                         "Check them at 100% (inspect_image), then build the person's review page (review_page) so they can pick.")
     if result.get("inputs_sent"):
         text["inputs_sent"] = result["inputs_sent"]
+    if result.get("route"):
+        text["route"] = result["route"]
     if any("change_from_parent" in it for it in items):
         text["how_to_read_change"] = ("blurred difference under ~3 means the layout was kept; raw difference above ~5 "
                                       "everywhere means the whole image was redrawn even where it looks the same")
@@ -1785,6 +1789,19 @@ async def update_status(current: str) -> dict:
                               "asks, then start a new chat.")}
 
 
+def _direct_routes() -> dict:
+    """Each direct provider, whether it is on, and the models it serves (the rest run on Replicate)."""
+    from .adapters import DIRECT, direct_enabled
+    known = models.load_models()
+    out = {}
+    for name, a in DIRECT.items():
+        served = [k for k, m in known.items() if name in m.direct and not m.is_deprecated]
+        state = "switched off (DIRECT_ROUTES)" if not direct_enabled() else a.missing() if not a.configured() else "on"
+        out[name] = {"state": state, "models": served,
+                     "note": "Runs fall back to Replicate when this route is off or refuses a request."}
+    return out
+
+
 @mcp.tool()
 async def studio_info() -> str:
     """image-studio's version and whether a newer one is out (`update`), whether the Replicate token works (and
@@ -1797,7 +1814,8 @@ async def studio_info() -> str:
                            "are not counted. Replicate's API reports no balance or charges: the real figures are at "
                            f"{models.BILLING_PAGE}"),
             "free_trial_models": {k: m.label for k, m in models.load_models().items()
-                                  if m.free_trial and not m.is_deprecated}}
+                                  if m.free_trial and not m.is_deprecated},
+            "direct_routes": _direct_routes()}
     if not TOKEN:
         info["replicate"] = ("no token set: if the person has no Replicate account yet, read guide('setup'), which "
                              "walks them through it; the token goes in Claude desktop under Settings, then Plugins, "

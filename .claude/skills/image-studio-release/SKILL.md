@@ -12,8 +12,9 @@ Work in this order and stop at the first step that fails. Report what you found 
 ## 1. Baseline
 
 - `git status` is clean, and you are on `main` or a branch from it.
-- All three test suites pass, one at a time, because the first two share a port:
-  `uv run python tests/smoke_test.py`, `uv run python tests/crash_test.py`, `uv run --group qa python tests/units_test.py`.
+- All four test suites pass, one at a time, because the smoke, crash and direct tests share a port:
+  `uv run python tests/smoke_test.py`, `uv run python tests/crash_test.py`, `uv run --group qa python tests/units_test.py`,
+  `uv run python tests/direct_test.py`.
 - Run them again with `uv run -p 3.14 ...` (and any newer Python). Claude desktop installs its own Python for the extension, and on 4 Dec 2026 it chose 3.14, so users may run a newer Python than the one you develop on.
 
 ## 2. Replicate
@@ -30,7 +31,7 @@ Then run `uv run python -m studio.server --check`. It needs the token in `.env` 
 
 ## 3. Dependencies
 
-- `uv lock --upgrade`, then `uv sync --group qa --group dev`, then the three test suites again.
+- `uv lock --upgrade`, then `uv sync --group qa --group dev`, then the four test suites again.
 - `mcp` is pinned on purpose (`mcp==1.30.0` in `pyproject.toml`), because the 2.x SDK renamed the server class and other APIs. Before moving the pin, read the MCP Python SDK release notes from the 1.30.0 tag on, and change the pin only with tests passing. If it's a major version, make it its own release.
 - Summarise what moved in `uv.lock`: the package, old version and new version, for direct dependencies only.
 

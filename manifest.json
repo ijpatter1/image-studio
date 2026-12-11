@@ -45,7 +45,8 @@
         "REPLICATE_API_TOKEN": "${user_config.replicate_api_token}",
         "OUTPUT_DIR": "${user_config.output_dir}",
         "LIBRARY_DIR": "${user_config.output_dir}/library",
-        "DAILY_MAX_COST": "${user_config.daily_max_cost}"
+        "DAILY_MAX_COST": "${user_config.daily_max_cost}",
+        "GEMINI_API_KEY": "${user_config.gemini_api_key}"
       }
     }
   },
@@ -55,6 +56,13 @@
       "type": "string",
       "title": "Replicate API token",
       "description": "You can leave this empty. Claude will help you get a token, and you can add it later under Settings, then Plugins, then image-studio. Tokens start with r8_.",
+      "sensitive": true,
+      "required": false
+    },
+    "gemini_api_key": {
+      "type": "string",
+      "title": "Gemini API key (optional)",
+      "description": "Only if you want Nano Banana models to run directly on Google's Gemini API, which adds features Replicate lacks. Leave it empty to run everything on Replicate. Needs a paid-tier key from Google AI Studio.",
       "sensitive": true,
       "required": false
     },

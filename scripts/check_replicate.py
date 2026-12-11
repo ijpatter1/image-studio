@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT))
 
 from studio import models  # noqa: E402
 from studio.config import API, TOKEN  # noqa: E402
-from studio.replicate import client, headers  # noqa: E402
+from studio.adapters.replicate import client, headers  # noqa: E402
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
 

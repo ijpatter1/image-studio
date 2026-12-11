@@ -151,6 +151,28 @@ Upscalers are entries in models.toml with `kind = "upscale"`, so `list_models(ch
 
 `require_license`, `final_min_px` (smallest size of both sides accepted as a final), `max_images_per_call`, `max_cost_per_call` (for models with a published price), `max_edit_depth`. Across all projects: a model without a published price needs `confirm=true` above 4 images per call (`UNPRICED_CONFIRM_ABOVE`) or at 4k, and a daily ledger stops at `DAILY_MAX_IMAGES` (150) images or `DAILY_MAX_COST` ($25 on priced models). An identical request still in flight is refused, so a retried tool call cannot pay twice. Any of these can be passed with `confirm=true`.
 
+## Direct routes
+
+Every model runs on Replicate by default. A model can also have a direct route to its provider's own API, which reaches features and settings Replicate doesn't expose. Replicate stays the primary: a direct route is an override, and a run falls back to Replicate wherever that is safe.
+
+The code is in `studio/adapters/`. `Adapter` (in `base.py`) holds what every provider shares: preparing inputs, retries, reading outputs and the prediction lifecycle. `ReplicateAdapter` is the primary. A direct adapter is another child class. `SyncAdapter` is the parent for APIs that answer in one long call: it records each call on disk as a local prediction, so jobs follow it like a Replicate prediction.
+
+A model gets a direct route with a `direct.<provider>` line in its `models.toml` entry, giving the provider's model id and any defaults needed to match Replicate's (Nano Banana 3 sends Replicate's default thinking level, high, because Google's own default is medium). Models are described once, in Replicate's input names, and each adapter translates them for its API.
+
+| Provider | Models | Key |
+|---|---|---|
+| Google (Gemini API) | Nano Banana 3, 2.1 and Pro | `GEMINI_API_KEY`, a paid-tier key from Google AI Studio |
+
+A run goes direct only when all of these hold. Otherwise it runs on Replicate, and the result's `route` says why.
+
+- The provider's key is set (`.env`, or the extension's settings), and `DIRECT_ROUTES` is not `off`.
+- The adapter can translate every input of the run. For example, Nano Banana 2.1's `google_search` still goes to Replicate.
+- A free check of the key and model succeeds (once every ten minutes).
+
+If the provider then refuses before doing any work (an error answer, a rate limit, overloaded, inputs too large to send inline), the same run goes to Replicate. A request that may already have been billed, such as one whose answer was lost after it was sent, fails instead of falling back, so nothing is paid for twice. Each output's record says which route made it (`route`, and `prediction.provider`). `studio_info` and `list_models` show each route and whether it's on.
+
+Direct inputs and outputs wait in `~/.image-studio/direct/` while a job runs. Copies older than three days are removed when the server starts.
+
 ## Jobs
 
 Tool calls return within about 40 seconds (Claude desktop reportedly cancels local tool calls near a minute), with the job id. Jobs keep running in the background, ride out network drops until 58 minutes after they started (Replicate keeps outputs about an hour), resume after Claude desktop restarts, and keep a Mac from idle sleep while running (closing the lid still sleeps it). A job is recorded before anything is uploaded, every create request is recorded before it is sent and never retried, and each prediction is saved as soon as it finishes: a job ends `saved`, `partial` (some images saved, the rest reported) or `failed`.
@@ -161,9 +183,10 @@ Tool calls return within about 40 seconds (Claude desktop reportedly cancels loc
 uv run python tests/smoke_test.py      # the server against a fake Replicate that mimics several models' schemas
 uv run python tests/crash_test.py      # kills the server at each step of a job and checks nothing is lost or paid twice
 uv run --group qa python tests/units_test.py   # input images, SVG and pixel art, manifests, prompts, path safety
+uv run python tests/direct_test.py     # direct routes against a fake Gemini API, with the fake Replicate as fallback
 ```
 
-All three cost nothing. Run them one at a time (the first two share a port).
+All four cost nothing. Run them one at a time (the smoke, crash and direct tests share a port).
 
 ## Guides
 

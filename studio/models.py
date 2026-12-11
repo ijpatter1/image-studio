@@ -12,7 +12,7 @@ from datetime import timedelta
 
 from . import store
 from .config import BYOK, CODE_ROOT, SCHEMA_MAX_AGE_HOURS, STATE_DIR, log
-from .replicate import client, model_schema
+from .adapters import REPLICATE, client, routes
 
 MODELS_FILE = CODE_ROOT / "models.toml"
 ASPECTS = ["1:1", "3:2", "2:3", "4:3", "3:4", "4:5", "5:4", "16:9", "9:16", "21:9"]
@@ -48,6 +48,7 @@ class Model:
     notes: str = ""            # what the provider publishes, shown in list_models (never our own test results)
     free_trial: bool = False   # listed in Replicate's "Try for free" collection: new accounts can run it without billing
     replaced_by: str = ""      # deprecated: the key of the model to use instead; still runs when named
+    direct: dict = field(default_factory=dict)  # provider -> {model, defaults}: a direct route that overrides Replicate
     deprecated: str = ""       # deprecated: why, dated and with a source (also marks a model with no replacement)
     fixed: dict = field(default_factory=dict)
     options: dict = field(default_factory=dict)  # other inputs worth knowing, set through extra: name -> allowed values
@@ -134,6 +135,7 @@ class Model:
             "seed": bool(self.seed_field),
             "transparent": bool(self.transparent_field),
             "options_via_extra": self.options or None,
+            "direct_routes": routes(self),
             "known_price_per_image": self.price or None,
             "notes": self.notes or None,
             "free_trial": FREE_TRIAL_NOTE if self.free_trial and not self.is_deprecated else None,
@@ -529,7 +531,7 @@ async def schema_for(m: Model, refresh: bool = False) -> dict:
     if cached and not refresh and store.parse_time(cached.get("fetched_at")) > store.now() - timedelta(hours=SCHEMA_MAX_AGE_HOURS):
         return cached["input"]
     async with client() as c:
-        data = await model_schema(c, m.slug)
+        data = await REPLICATE.schema(c, m.slug)
     openapi = (data.get("latest_version") or {}).get("openapi_schema") or {}
     components = (openapi.get("components") or {}).get("schemas") or {}
     props = (components.get("Input") or {}).get("properties") or {}
@@ -593,6 +595,7 @@ def check_entry(m: Model, schema: dict) -> list[str]:
         problems.append(f"fields this version does not know (typo?): {', '.join(ignored)}")
     if m.kind not in ("image", "upscale"):
         return problems + [f"kind must be image or upscale, not {m.kind!r}"]
+    problems += _check_direct(m, schema)
     if m.is_upscaler:
         if m.options:
             problems.append("options are for image models; upscalers take model inputs through extra")
@@ -627,6 +630,26 @@ def check_entry(m: Model, schema: dict) -> list[str]:
         except ValueError as e:
             problems.append(str(e).split(": ", 1)[-1])
     return list(dict.fromkeys(problems))
+
+
+def _check_direct(m: Model, schema: dict) -> list[str]:
+    """A direct route names a provider this version has an adapter for, that provider's model id, and defaults
+    that are inputs of the model (in its Replicate vocabulary)."""
+    from .adapters import DIRECT
+    problems = []
+    for name, entry in m.direct.items():
+        if name not in DIRECT:
+            problems.append(f"direct.{name}: no adapter for {name} (known: {', '.join(DIRECT)})")
+            continue
+        if not isinstance(entry, dict) or not isinstance(entry.get("model"), str) or not entry["model"]:
+            problems.append(f"direct.{name}.model must name the provider's model id")
+            continue
+        for k, v in (entry.get("defaults") or {}).items():
+            if schema and k not in schema:
+                problems.append(f"direct.{name}.defaults.{k} is not an input of {m.slug}")
+            elif schema and "enum" in schema[k] and v not in schema[k]["enum"]:
+                problems.append(f"direct.{name}.defaults.{k}={v!r} is not allowed; allowed: {schema[k]['enum']}")
+    return problems
 
 
 def _check_upscaler(m: Model, schema: dict) -> list[str]:
