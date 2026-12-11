@@ -171,6 +171,20 @@ A run goes direct only when all of these hold. Otherwise it runs on Replicate, a
 
 If the provider then refuses before doing any work (an error answer, a rate limit, overloaded, inputs too large to send inline), the same run goes to Replicate. A request that may already have been billed, such as one whose answer was lost after it was sent, fails instead of falling back, so nothing is paid for twice. Each output's record says which route made it (`route`, and `prediction.provider`). `studio_info` and `list_models` show each route and whether it's on.
 
+### Direct-only features
+
+Some things exist only on a provider's own API. They are named once, as features, so any model whose direct route can do them lists them in `models.toml` (`direct.<provider>.features`) and the tools work the same for every such model:
+
+| Feature | Tool setting | What you get | Models now |
+|---|---|---|---|
+| `svg` | `generate` or `edit` with `output="svg"` | An editable layered SVG (named layers, live text, embedded images) saved beside a PNG preview | Nano Banana 3 |
+| `layers` | `output="layers"` | A filled-in background and transparent PNG layers, each its own output (`record.layer`) | Nano Banana 3 |
+| `mask` | `edit` with `mask=<black and white image>` | An edit limited to the white area; the black area is kept | Nano Banana 3 |
+
+A feature run never falls back to Replicate, because Replicate can't do it: when the route is off or refuses, the run is refused or fails and says why. A model without the feature is refused before anything is sent, and the error names the models that have it. Settings that only one provider takes, with no shared meaning, go in `direct.<provider>.options` and are passed through `extra` (Nano Banana 3: `thinking_level = "medium"`, `task = "upscale"`).
+
+`svg_layers` lists the layers of any output that carries an SVG (from `output="svg"` or a named `trace`) and saves a copy without some of them, so every dot or every candy cane comes out in one call. A name also matches layers that start with it as a word: `remove=["dots"]` takes out `dots-red` and `dots-green`. It is free; no model runs.
+
 Direct inputs and outputs wait in `~/.image-studio/direct/` while a job runs. Copies older than three days are removed when the server starts.
 
 ## Jobs

@@ -667,3 +667,23 @@ def pixelate(path: Path, width: int, height: int, palette: list[tuple[int, int, 
             if padding < 1:
                 notes.append("With padding 0 the outline is cut where the shape touches the edge; padding=1 leaves room.")
     return PILImage.fromarray(cells, "RGBA"), notes, used_scale
+
+
+def prepare_mask(path: Path, size: tuple[int, int]) -> bytes:
+    """A mask for an edit, as models take it: PNG, exactly the size the source was sent at, pure black and white
+    (white = change, black = keep). Transparent pixels count as black."""
+    with PILImage.open(path) as im:
+        im.load()
+        if im.mode in ("RGBA", "LA") or "transparency" in im.info:
+            rgba = im.convert("RGBA")
+            black = PILImage.new("RGBA", rgba.size, (0, 0, 0, 255))
+            black.alpha_composite(rgba)
+            grey = black.convert("L")
+        else:
+            grey = im.convert("L")
+    grey = grey.resize(size, PILImage.NEAREST).point(lambda v: 255 if v >= 128 else 0)
+    if not grey.getbbox():
+        raise ValueError(f"The mask {path.name} has no white area, so nothing would change.")
+    buf = io.BytesIO()
+    grey.save(buf, "PNG")
+    return buf.getvalue()

@@ -17,6 +17,13 @@ from .adapters import REPLICATE, client, routes
 MODELS_FILE = CODE_ROOT / "models.toml"
 ASPECTS = ["1:1", "3:2", "2:3", "4:3", "3:4", "4:5", "5:4", "16:9", "9:16", "21:9"]
 RESOLUTIONS = ["1k", "2k", "4k"]
+# Features a direct route can add, whatever the provider (models.toml: direct.<provider>.features). Each adapter
+# translates them for its own API; a run that uses one goes direct or not at all.
+FEATURES = {
+    "svg": "an editable layered SVG (live text, named layers, embedded images) saved beside a PNG preview",
+    "layers": "the image split into a filled-in background and transparent PNG layers, one output each",
+    "mask": "an edit limited to the white area of a mask image; the black area is kept",
+}
 COUNT_KEYS = {"num_outputs", "number_of_images", "num_images", "n", "batch_size", "count", "max_images"}
 
 
@@ -102,6 +109,14 @@ class Model:
             return sorted({k.split("/")[0] for k in self.size_table if not resolution or k.endswith("/" + resolution)})
         return list(ASPECTS)
 
+    def features(self) -> dict[str, list[str]]:
+        """Each direct-route feature this model has, and the providers that offer it."""
+        out: dict[str, list[str]] = {}
+        for name, entry in self.direct.items():
+            for f in entry.get("features") or []:
+                out.setdefault(f, []).append(name)
+        return out
+
     def summary(self) -> dict:
         if self.is_upscaler:
             return {
@@ -136,6 +151,7 @@ class Model:
             "transparent": bool(self.transparent_field),
             "options_via_extra": self.options or None,
             "direct_routes": routes(self),
+            "features": {f: FEATURES.get(f, f) for f in self.features()} or None,
             "known_price_per_image": self.price or None,
             "notes": self.notes or None,
             "free_trial": FREE_TRIAL_NOTE if self.free_trial and not self.is_deprecated else None,
@@ -236,9 +252,18 @@ def get_model(key: str | None, default: str) -> Model:
     raise ValueError(f"Unknown model '{key}'. Known: {', '.join(models)} (see list_models).")
 
 
+def check_features(m: Model, wanted: list[str]) -> None:
+    """Refuse a feature the model has no direct route for, naming the models that have one."""
+    for f in wanted:
+        if f not in m.features():
+            able = [k for k, x in load_models().items() if f in x.features() and not x.is_deprecated]
+            raise ValueError(f"{m.key} cannot do {f} ({FEATURES[f]}). Models that can, through a direct route: "
+                             f"{', '.join(able) or 'none'}.")
+
+
 def build_inputs(m: Model, prompt: str, n_images: int, aspect: str, resolution: str,
                  quality: str | None, count: int, seed: int | None, extra: dict | None,
-                 transparent: bool = False) -> tuple[list[dict], list[str]]:
+                 transparent: bool = False, output: str = "image", mask: bool = False) -> tuple[list[dict], list[str]]:
     """One input dict per prediction (models without a count field get one prediction per image), plus notes.
     Image URLs are added later, after upload."""
     if m.is_upscaler:
@@ -300,6 +325,11 @@ def build_inputs(m: Model, prompt: str, n_images: int, aspect: str, resolution: 
         base.update(extra)
     if m.byok_field and BYOK.get(m.byok_setting):
         base[m.byok_field] = BYOK[m.byok_setting]
+    check_features(m, ([output] if output != "image" else []) + (["mask"] if mask else []))
+    if output != "image":
+        base["_output"] = output  # features are "_" inputs: adapters translate them, Replicate never sees them
+    if mask:
+        base["_mask"] = "mask"    # replaced by the uploaded mask when the job is submitted
     if m.count_field:
         count = int(base.pop(m.count_field, count))
         if count > m.count_max:
@@ -632,6 +662,27 @@ def check_entry(m: Model, schema: dict) -> list[str]:
     return list(dict.fromkeys(problems))
 
 
+def direct_only(m: Model, run: dict, schema: dict) -> dict:
+    """Inputs of a run that Replicate's schema cannot take but a direct route offers (its `options`): provider ->
+    those inputs. Raises when an input fits neither, with the values each route allows."""
+    out: dict = {}
+    for key, value in run.items():
+        if key.startswith("_"):  # a feature: _output (svg, layers) or _mask
+            feature = value if key == "_output" else key[1:]
+            for name in m.features().get(feature, []):
+                out.setdefault(name, {})[key] = value
+            continue
+        spec = schema.get(key) if schema else None
+        if not schema or (spec is not None and ("enum" not in spec or value in spec["enum"])):
+            continue  # Replicate takes it (or its schema is unknown): the normal check decides
+        offered = [name for name, entry in m.direct.items() if value in ((entry.get("options") or {}).get(key) or [])]
+        if not offered:
+            continue  # neither route offers it: check_against_schema reports it
+        for name in offered:
+            out.setdefault(name, {})[key] = value
+    return out
+
+
 def _check_direct(m: Model, schema: dict) -> list[str]:
     """A direct route names a provider this version has an adapter for, that provider's model id, and defaults
     that are inputs of the model (in its Replicate vocabulary)."""
@@ -644,6 +695,12 @@ def _check_direct(m: Model, schema: dict) -> list[str]:
         if not isinstance(entry, dict) or not isinstance(entry.get("model"), str) or not entry["model"]:
             problems.append(f"direct.{name}.model must name the provider's model id")
             continue
+        unknown = sorted(set(entry.get("features") or []) - set(FEATURES))
+        if unknown:
+            problems.append(f"direct.{name}.features: unknown {', '.join(unknown)} (known: {', '.join(FEATURES)})")
+        for k, values in (entry.get("options") or {}).items():
+            if not isinstance(values, list) or not values:
+                problems.append(f"direct.{name}.options.{k} must be a list of allowed values")
         for k, v in (entry.get("defaults") or {}).items():
             if schema and k not in schema:
                 problems.append(f"direct.{name}.defaults.{k} is not an input of {m.slug}")

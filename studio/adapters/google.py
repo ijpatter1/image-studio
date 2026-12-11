@@ -24,7 +24,12 @@ RETRY_STATUS = {429, 503}
 
 # Replicate input -> what it becomes here. Anything else in a run sends that run to Replicate.
 HANDLED = {"prompt", "image_input", "aspect_ratio", "resolution", "thinking_level", "transparent_background",
-           "output_format", "allow_fallback_model"}
+           "output_format", "allow_fallback_model", "task", "_output", "_mask"}
+# Layer decomposition has no parameter on Google's side: it is asked for in the prompt (Google's NB3 guide).
+LAYERS_PROMPT = ("\n\nDecompose the layers in this image. Return a clean background layer first, with every "
+                 "foreground element removed and what was behind it filled in. Then return one full-canvas "
+                 "transparent PNG layer for each group of similar elements, each element kept at its exact pixel "
+                 "position.")
 
 
 def key() -> str:
@@ -66,12 +71,19 @@ class GoogleAdapter(SyncAdapter):
             return None
         return f"Google answered {r.status_code} for {model}: {_message(r)}"
 
-    def body(self, m, run: dict, images: list[tuple[str, bytes]]) -> dict:
-        """The generateContent request for one run (images as (mime type, bytes))."""
+    def body(self, m, run: dict, images: list[tuple]) -> dict:
+        """The generateContent request for one run (images as (mime type, bytes) or (mime type, bytes, reference
+        type): BASE_IMAGE and MASK mark a binary-mask edit)."""
         entry = self.entry(m)
         run = {**(entry.get("defaults") or {}), **run}
-        parts = [{"inlineData": {"mimeType": mime, "data": base64.b64encode(data).decode()}} for mime, data in images]
-        parts.append({"text": run.get("prompt", "")})
+        parts = []
+        for mime, data, *kind in images:
+            part: dict = {"inlineData": {"mimeType": mime, "data": base64.b64encode(data).decode()}}
+            if kind and kind[0]:
+                part["imageMetadata"] = {"referenceType": kind[0]}
+            parts.append(part)
+        output = run.get("_output") or "image"
+        parts.append({"text": run.get("prompt", "") + (LAYERS_PROMPT if output == "layers" else "")})
         image_config: dict = {}
         if run.get("aspect_ratio") and run["aspect_ratio"] != "match_input_image":
             image_config["aspectRatio"] = run["aspect_ratio"]
@@ -79,6 +91,10 @@ class GoogleAdapter(SyncAdapter):
             image_config["imageSize"] = str(run["resolution"]).upper()
         if run.get("transparent_background"):
             image_config["background"] = "TRANSPARENT"
+        if output == "svg":
+            run = {**run, "task": "svg_layering"}
+        if run.get("task"):  # svg_layering (an editable SVG plus a PNG preview) or upscale
+            image_config["task"] = str(run["task"]).upper()
         config: dict = {"responseModalities": ["TEXT", "IMAGE"]}
         if image_config:
             config["imageConfig"] = image_config
@@ -89,11 +105,14 @@ class GoogleAdapter(SyncAdapter):
     async def call(self, c: httpx.AsyncClient, m, run: dict) -> tuple[list[tuple[bytes, str]], dict]:
         refs = run.get(m.images_field) or []
         refs = refs if isinstance(refs, list) else [refs]
-        images = []
-        for ref in refs:
+        async def read(ref, kind=None):
             p = local_path(ref)
-            images.append(("image/png" if p.suffix == ".png" else "image/jpeg", await asyncio.to_thread(p.read_bytes)))
-        if sum(len(d) for _, d in images) * 4 / 3 > INLINE_BUDGET:
+            return ("image/png" if p.suffix == ".png" else "image/jpeg", await asyncio.to_thread(p.read_bytes), kind)
+
+        images = [await read(ref) for ref in refs]
+        if run.get("_mask"):  # the source (first image) is the base; the mask follows it; other references after
+            images = [(*images[0][:2], "BASE_IMAGE"), await read(run["_mask"], "MASK"), *images[1:]]
+        if sum(len(d) for _, d, _ in images) * 4 / 3 > INLINE_BUDGET:
             raise Refused("the input images are too large to send inline")
         body = self.body(m, run, images)
         url = f"{API}/models/{self.entry(m)['model']}:generateContent"
@@ -135,6 +154,8 @@ def _images(body: dict) -> tuple[list[tuple[bytes, str]], dict]:
             if inline and inline.get("data"):
                 images.append((base64.b64decode(inline["data"]), inline.get("mimeType") or inline.get("mime_type")
                                or "image/png"))
+            elif part.get("text", "").lstrip().startswith(("<svg", "<?xml")):  # an SVG sent as text
+                images.append((part["text"].encode("utf-8"), "image/svg+xml"))
             elif part.get("text"):
                 texts.append(part["text"])
     usage = body.get("usageMetadata") or {}
